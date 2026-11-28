@@ -68,7 +68,7 @@ struct EmojiPanelView: View {
                 .scrollTargetLayout()
             }
             // iOS 26's soft scroll-edge blur looked like a shadow over the first heading.
-            .scrollEdgeEffectHidden(true, for: .top)
+            .scrollEdgeEffectHidden(true, for: .all)
             .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.05) { ids in
                 if let first = ids.first { visibleSection = first }
             }

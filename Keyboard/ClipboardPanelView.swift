@@ -25,7 +25,7 @@ struct ClipboardPanelView: View {
             }
             .padding(10)
         }
-        .scrollEdgeEffectHidden(true, for: .top)
+        .scrollEdgeEffectHidden(true, for: .all)
         .foregroundStyle(t.swiftUIText)
         .background(Color.clear)
         .overlay(alignment: .bottom) {

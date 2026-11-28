@@ -39,6 +39,9 @@ struct TopBarView: View {
             }
         }
         .foregroundStyle(t.swiftUIText)
+        // iOS 26 draws a soft blur where scroll views meet an edge; in a keyboard it reads as a
+        // shadow over the chips/suggestions, so it's off for every scroll view in here.
+        .scrollEdgeEffectHidden(true, for: .all)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(Color.clear)
     }
@@ -300,6 +303,7 @@ struct TopBarView: View {
             }
             .padding(.horizontal, 6)
         }
+        .scrollEdgeEffectHidden(true, for: .all)
     }
 
     private var settingsHeader: some View {
@@ -425,6 +429,7 @@ struct TopBarView: View {
             }
             .padding(.horizontal, 10)
         }
+        .scrollEdgeEffectHidden(true, for: .all)
     }
 }
 
@@ -448,6 +453,10 @@ struct AssistantPanelView: View {
     @Bindable var model: AssistantModel
 
     var body: some View {
+        panelContent.scrollEdgeEffectHidden(true, for: .all)
+    }
+
+    @ViewBuilder private var panelContent: some View {
         if model.mode == .settings {
             settingsPanel
         } else if model.mode == .emoji {
@@ -495,7 +504,7 @@ struct AssistantPanelView: View {
                 .padding(14)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .scrollEdgeEffectHidden(true, for: .top)
+            .scrollEdgeEffectHidden(true, for: .all)
             if model.kind == .ask, !model.answer.isEmpty, !model.isWorking {
                 actionBar(for: model.answer)
             }
@@ -761,7 +770,7 @@ struct LanguageListView: View {
             }
             .padding(.vertical, 4)
         }
-        .scrollEdgeEffectHidden(true, for: .top)
+        .scrollEdgeEffectHidden(true, for: .all)
         .foregroundStyle(model.theme.swiftUIText)
     }
 
