@@ -544,34 +544,44 @@ struct TopBarView: View {
     }
 
     private static let fieldFont = UIFont.systemFont(ofSize: 16)
-    private static let caretWidth: CGFloat = 3
 
-    /// The query with a movable cursor: text before it, the caret, text after it. Scrolls
-    /// sideways to keep the cursor visible; tap anywhere in the text to move the cursor there.
+    /// The query with a movable cursor drawn *over* the text (it takes no space, like a real
+    /// text field). Scrolls sideways only when the cursor would leave the visible area.
+    /// Tap anywhere in the text to move the cursor there.
     private var editableQuery: some View {
-        let before = Self.visible(model.queryBeforeCursor)
-        let after = Self.visible(String(model.query.dropFirst(min(model.queryCursor, model.query.count))))
+        let full = Self.visible(model.query)
+        let caretX = Self.width(Self.visible(model.queryBeforeCursor))
         return ScrollViewReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 0) {
-                    Text(before).fixedSize()
-                    Caret(color: model.theme.swiftUIAccent)
-                        .padding(.horizontal, 0.5)
-                        .id("caret")
-                    Text(after).fixedSize()
-                }
-                .contentShape(Rectangle())
-                .onTapGesture(coordinateSpace: .local) { point in
-                    model.queryCursor = Self.cursorIndex(at: point.x, in: model.query, cursor: model.queryCursor)
-                    Haptics.shared.selectionTick()
-                }
+                Text(full)
+                    .fixedSize()
+                    .padding(.trailing, 6)   // room for the cursor after the last character
+                    .overlay(alignment: .leading) {
+                        HStack(spacing: 0) {
+                            Color.clear.frame(width: max(0, caretX - 1))
+                            Caret(color: model.theme.swiftUIAccent).id("caret")
+                            Spacer(minLength: 0)
+                        }
+                        .allowsHitTesting(false)
+                    }
+                    .contentShape(Rectangle())
+                    .onTapGesture(coordinateSpace: .local) { point in
+                        let index = Self.cursorIndex(at: point.x, in: model.query)
+                        if index != model.queryCursor {
+                            model.queryCursor = index
+                            Haptics.shared.selectionTick()
+                        }
+                    }
             }
             .scrollEdgeEffectHidden(true, for: .all)
-            .onChange(of: model.queryCursor, initial: true) { _, _ in
-                proxy.scrollTo("caret", anchor: .center)
-            }
-            .onChange(of: model.query) { _, _ in proxy.scrollTo("caret", anchor: .center) }
+            // No anchor = scroll only as much as needed to keep the cursor visible.
+            .onChange(of: model.queryCursor, initial: true) { _, _ in proxy.scrollTo("caret") }
+            .onChange(of: model.query) { _, _ in proxy.scrollTo("caret") }
         }
+    }
+
+    private static func width(_ s: String) -> CGFloat {
+        (s as NSString).size(withAttributes: [.font: fieldFont]).width
     }
 
     /// Spaces keep their width when shown (SwiftUI collapses trailing ones otherwise).
@@ -579,16 +589,13 @@ struct TopBarView: View {
         s.replacingOccurrences(of: " ", with: "\u{00A0}")
     }
 
-    /// Character index closest to `x` in the field (x is measured from the text's left edge).
-    private static func cursorIndex(at x: CGFloat, in text: String, cursor: Int) -> Int {
-        let attrs: [NSAttributedString.Key: Any] = [.font: fieldFont]
+    /// Character index closest to `x` (measured from the text's left edge).
+    private static func cursorIndex(at x: CGFloat, in text: String) -> Int {
         var best = 0, bestDistance = CGFloat.infinity
         var prefix = ""
-        for i in 0...text.count {
-            if i > 0 { prefix.append(text[text.index(text.startIndex, offsetBy: i - 1)]) }
-            var edge = (visible(prefix) as NSString).size(withAttributes: attrs).width
-            if i > cursor { edge += caretWidth }   // the caret sits between before/after
-            let d = abs(edge - x)
+        for (i, ch) in ([Character?.none] + text.map { Optional($0) }).enumerated() {
+            if let ch { prefix.append(ch) }
+            let d = abs(width(visible(prefix)) - x)
             if d < bestDistance { bestDistance = d; best = i }
         }
         return best

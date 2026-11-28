@@ -443,7 +443,14 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
 
     private func refreshAfterEdit() {
         model.toolbarExpanded = false   // typing brings the suggestions back
-        if lastSwipe == nil {
+        // Cursor in the middle of a word ("i|s"): suggestions would only see half of it.
+        let charAfterCursor: Character? = isComposing
+            ? model.query.dropFirst(min(model.queryCursor, model.query.count)).first
+            : proxy.documentContextAfterInput?.first
+        let insideWord = charAfterCursor.map { $0.isLetter || $0 == "'" } ?? false
+        if lastSwipe == nil, insideWord {
+            model.suggestions = []
+        } else if lastSwipe == nil {
             let word = currentWord()
             if !word.isEmpty {
                 model.suggestions = engine.suggestions(for: word)
