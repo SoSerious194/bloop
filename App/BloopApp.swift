@@ -14,6 +14,36 @@ struct BloopApp: App {
     /// Debug aid: launch with `-aiSelfTest` to run one AI request and log the result.
     private static func selfTestIfRequested() async {
         #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-languageQualitySelfTest") {
+            // Round trip: English → language → English, and compare meaning (word overlap).
+            let sentences = ["I will call you tomorrow morning.", "The weather is very nice today."]
+            func words(_ s: String) -> Set<String> {
+                Set(s.lowercased().split(whereSeparator: { !$0.isLetter }).map(String.init))
+                    .subtracting(["the", "a", "an", "is", "to", "you", "i", "will", "very"])
+            }
+            var pass: [String] = []
+            for lang in TranslateService.languages where !lang.offline {
+                var scores: [Double] = []
+                var sample = ""
+                for s in sentences {
+                    do {
+                        let there = try await TranslateService.translate(s, from: "en", to: lang.id, hasFullAccess: false)
+                        let back = try await TranslateService.translate(there.text, from: lang.id, to: "en", hasFullAccess: false)
+                        let a = words(s), b = words(back.text)
+                        scores.append(Double(a.intersection(b).count) / Double(max(a.union(b).count, 1)))
+                        if sample.isEmpty { sample = "\(there.text) ⇒ \(back.text)" }
+                    } catch {
+                        scores.append(0)
+                    }
+                }
+                let avg = scores.reduce(0, +) / Double(scores.count)
+                let ok = avg >= 0.45
+                if ok { pass.append(lang.id) }
+                print("[selftest] quality", ok ? "PASS" : "FAIL", lang.id, String(format: "%.2f", avg), sample.prefix(90))
+            }
+            print("[selftest] quality pass=\(pass.joined(separator: ","))")
+            return
+        }
         if ProcessInfo.processInfo.arguments.contains("-betaLanguagesSelfTest") {
             let sample = "Good morning, I will call you tomorrow."
             var ok: [String] = [], bad: [String] = []

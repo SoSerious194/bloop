@@ -292,8 +292,40 @@ enum TranslateService {
         throw TranslateError.failed("Apple Intelligence can't translate into \(name(target)) yet. Add a Google key in the Bloop app for this language.")
     }
 
+    // MARK: Script check
+
+    /// Unicode ranges of the script each language is written in.
+    private static let scripts: [String: [ClosedRange<UInt32>]] = {
+        let latin: [ClosedRange<UInt32>] = [0x41...0x24F, 0x1E00...0x1EFF]
+        let cyrillic: [ClosedRange<UInt32>] = [0x400...0x52F]
+        let arabic: [ClosedRange<UInt32>] = [0x600...0x6FF, 0x750...0x77F, 0xFB50...0xFDFF, 0xFE70...0xFEFF]
+        var map: [String: [ClosedRange<UInt32>]] = [:]
+        for c in ["af", "az", "bs", "ca", "cs", "cy", "et", "eu", "fil", "ga", "gl", "ha", "hr", "hu", "is",
+                  "lt", "lv", "ro", "sk", "sl", "so", "sq", "sw", "uz", "xh", "yo", "zu"] { map[c] = latin }
+        for c in ["be", "bg", "kk", "ky", "mk", "mn", "sr", "tg"] { map[c] = cyrillic }
+        for c in ["fa", "ps", "ur"] { map[c] = arabic }
+        map["mr"] = [0x900...0x97F]; map["ne"] = [0x900...0x97F]; map["bn"] = [0x980...0x9FF]
+        map["pa"] = [0xA00...0xA7F]; map["gu"] = [0xA80...0xAFF]; map["ta"] = [0xB80...0xBFF]
+        map["te"] = [0xC00...0xC7F]; map["kn"] = [0xC80...0xCFF]; map["ml"] = [0xD00...0xD7F]
+        map["si"] = [0xD80...0xDFF]; map["lo"] = [0xE80...0xEFF]; map["my"] = [0x1000...0x109F]
+        map["ka"] = [0x10A0...0x10FF]; map["am"] = [0x1200...0x139F]; map["km"] = [0x1780...0x17FF]
+        map["hy"] = [0x530...0x58F]; map["el"] = [0x370...0x3FF]
+        return map
+    }()
+
+    /// Share of letters written in the target language's script (1 when we don't know the script).
+    static func scriptMatch(_ text: String, target: String) -> Double {
+        guard let ranges = scripts[target] else { return 1 }
+        let letters = text.unicodeScalars.filter { $0.properties.isAlphabetic }
+        guard !letters.isEmpty else { return 0 }
+        let hits = letters.filter { s in ranges.contains { $0.contains(s.value) } }.count
+        return Double(hits) / Double(letters.count)
+    }
+
     /// True when the "translation" is really the original (same words, or still in the source language).
     static func looksUntranslated(_ output: String, input: String, source: String, target: String) -> Bool {
+        // Mixed or wrong scripts (Chinese inside Kannada, Russian for Armenian…) aren't translations.
+        if scriptMatch(output, target: target) < 0.85 { return true }
         func letters(_ s: String) -> String { s.lowercased().filter(\.isLetter) }
         if output.isEmpty || letters(output) == letters(input) { return true }
         let r = NLLanguageRecognizer()
