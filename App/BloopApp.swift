@@ -63,8 +63,15 @@ struct BloopApp: App {
         if ProcessInfo.processInfo.arguments.contains("-googleSearchSelfTest") {
             print("[selftest] serpapi key set:", SerpApi.enabled)
             do {
-                let web = try await WebSearch.search("eiffel tower height")
+                let web = try await WebSearch.search(ProcessInfo.processInfo.environment["BLOOP_QUERY"] ?? "eiffel tower height")
                 print("[selftest] google web:", web.count, web.prefix(3).map { "\($0.source): \($0.title)" })
+                let q = ProcessInfo.processInfo.environment["BLOOP_QUERY"] ?? "golden retriever"
+                do {
+                    let imgs2 = try await ImageSearch.search(q)
+                    print("[selftest] images for", q, ":", imgs2.count, imgs2.first?.thumbnailURL.prefix(80) ?? "-")
+                } catch {
+                    print("[selftest] images error for", q, ":", String(describing: error), error.localizedDescription)
+                }
                 let imgs = try await ImageSearch.search("golden retriever")
                 print("[selftest] google images:", imgs.count, imgs.first?.source ?? "-")
             } catch {

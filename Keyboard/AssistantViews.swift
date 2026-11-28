@@ -490,38 +490,15 @@ struct TopBarView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Close")
 
-            Button { model.onEditQuery() } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: kind == .ask ? "sparkles" : kind == .translate ? "translate" : "magnifyingglass")
-                        .foregroundStyle(model.theme.swiftUIAccent)
-                    if model.query.isEmpty {
-                        // Like a real text field: the cursor sits at the start, over the placeholder.
-                        ZStack(alignment: .leading) {
-                            Text(kind == .ask ? "Ask anything…" : kind == .emoji ? "Search emoji"
-                                 : kind == .translate ? "Type to translate"
-                                 : kind == .language ? "Search language or region"
-                                 : kind == .gif ? "Search GIPHY" : "Search the web…")
-                                .foregroundStyle(model.theme.swiftUISecondary)
-                            if composing { Caret(color: model.theme.swiftUIAccent).offset(x: -1) }
-                        }
-                    } else {
-                        // Cursor hugs the last character (no stack spacing). Trailing spaces are made
-                        // non-breaking so they still take up room and the cursor moves past them.
-                        HStack(spacing: 0) {
-                            Text(Self.displayText(model.query))
-                                .lineLimit(1)
-                                .truncationMode(.head)   // show the end of long queries
-                            if composing { Caret(color: model.theme.swiftUIAccent).padding(.leading, 1) }
-                        }
-                    }
-                    Spacer(minLength: 0)
+            // While typing, the field isn't a button, so taps can place the cursor.
+            Group {
+                if composing {
+                    fieldBody(kind, composing: true)
+                } else {
+                    Button { model.onEditQuery() } label: { fieldBody(kind, composing: false) }
+                        .buttonStyle(.plain)
                 }
-                .font(.system(size: 16))
-                .padding(.horizontal, 12)
-                .frame(height: 36)
-                .background(Capsule().fill(model.theme.swiftUIKey))
             }
-            .buttonStyle(.plain)
 
             Button { composing ? model.onSubmit() : model.onEditQuery() } label: {
                 Image(systemName: composing ? "arrow.up.circle.fill" : "keyboard")
@@ -535,6 +512,86 @@ struct TopBarView: View {
             .accessibilityLabel(composing ? "Submit" : "Edit")
         }
         .padding(.horizontal, 6)
+    }
+
+    private func fieldBody(_ kind: AssistantKind, composing: Bool) -> some View {
+                HStack(spacing: 6) {
+                    Image(systemName: kind == .ask ? "sparkles" : kind == .translate ? "translate" : "magnifyingglass")
+                        .foregroundStyle(model.theme.swiftUIAccent)
+                    if model.query.isEmpty {
+                        // Like a real text field: the cursor sits at the start, over the placeholder.
+                        ZStack(alignment: .leading) {
+                            Text(kind == .ask ? "Ask anything…" : kind == .emoji ? "Search emoji"
+                                 : kind == .translate ? "Type to translate"
+                                 : kind == .language ? "Search language or region"
+                                 : kind == .gif ? "Search GIPHY" : "Search the web…")
+                                .foregroundStyle(model.theme.swiftUISecondary)
+                            if composing { Caret(color: model.theme.swiftUIAccent).offset(x: -1) }
+                        }
+                    } else if composing {
+                        editableQuery
+                    } else {
+                        Text(Self.displayText(model.query))
+                            .lineLimit(1)
+                            .truncationMode(.head)   // show the end of long queries
+                    }
+                    Spacer(minLength: 0)
+                }
+                .font(.system(size: 16))
+                .padding(.horizontal, 12)
+                .frame(height: 36)
+                .background(Capsule().fill(model.theme.swiftUIKey))
+    }
+
+    private static let fieldFont = UIFont.systemFont(ofSize: 16)
+    private static let caretWidth: CGFloat = 3
+
+    /// The query with a movable cursor: text before it, the caret, text after it. Scrolls
+    /// sideways to keep the cursor visible; tap anywhere in the text to move the cursor there.
+    private var editableQuery: some View {
+        let before = Self.visible(model.queryBeforeCursor)
+        let after = Self.visible(String(model.query.dropFirst(min(model.queryCursor, model.query.count))))
+        return ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 0) {
+                    Text(before).fixedSize()
+                    Caret(color: model.theme.swiftUIAccent)
+                        .padding(.horizontal, 0.5)
+                        .id("caret")
+                    Text(after).fixedSize()
+                }
+                .contentShape(Rectangle())
+                .onTapGesture(coordinateSpace: .local) { point in
+                    model.queryCursor = Self.cursorIndex(at: point.x, in: model.query, cursor: model.queryCursor)
+                    Haptics.shared.selectionTick()
+                }
+            }
+            .scrollEdgeEffectHidden(true, for: .all)
+            .onChange(of: model.queryCursor, initial: true) { _, _ in
+                proxy.scrollTo("caret", anchor: .center)
+            }
+            .onChange(of: model.query) { _, _ in proxy.scrollTo("caret", anchor: .center) }
+        }
+    }
+
+    /// Spaces keep their width when shown (SwiftUI collapses trailing ones otherwise).
+    private static func visible(_ s: String) -> String {
+        s.replacingOccurrences(of: " ", with: "\u{00A0}")
+    }
+
+    /// Character index closest to `x` in the field (x is measured from the text's left edge).
+    private static func cursorIndex(at x: CGFloat, in text: String, cursor: Int) -> Int {
+        let attrs: [NSAttributedString.Key: Any] = [.font: fieldFont]
+        var best = 0, bestDistance = CGFloat.infinity
+        var prefix = ""
+        for i in 0...text.count {
+            if i > 0 { prefix.append(text[text.index(text.startIndex, offsetBy: i - 1)]) }
+            var edge = (visible(prefix) as NSString).size(withAttributes: attrs).width
+            if i > cursor { edge += caretWidth }   // the caret sits between before/after
+            let d = abs(edge - x)
+            if d < bestDistance { bestDistance = d; best = i }
+        }
+        return best
     }
 
     /// SwiftUI drops trailing spaces when measuring text; non-breaking spaces keep their width.
@@ -769,8 +826,12 @@ struct AssistantPanelView: View {
             thinking("Finding images…")
         } else if let error = model.imagesError, model.imageResults.isEmpty {
             errorView(error)
+            pill("Try again", "arrow.clockwise", small: true) { model.onRetryImages() }
         } else {
-            Text("Tap to preview · Touch and hold to copy")
+            if let note = model.imagesNote {
+                Text(note).font(.caption).foregroundStyle(.orange)
+            }
+            Text("Tap to preview · Touch and hold to copy" + (model.imagesProvider.map { " · \($0)" } ?? ""))
                 .font(.caption)
                 .foregroundStyle(model.theme.swiftUISecondary)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 6) {
@@ -880,12 +941,14 @@ struct AssistantPanelView: View {
 
     // Shared bits
 
+    /// Loader centred in the panel.
     private func thinking(_ text: String) -> some View {
-        HStack(spacing: 8) {
-            ProgressView().controlSize(.small)
-            Text(text).foregroundStyle(model.theme.swiftUISecondary)
+        VStack(spacing: 10) {
+            ProgressView()
+            Text(text).font(.subheadline).foregroundStyle(model.theme.swiftUISecondary)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity)
+        .containerRelativeFrame(.vertical, alignment: .center) { height, _ in max(height - 28, 60) }
     }
 
     private func errorView(_ text: String) -> some View {

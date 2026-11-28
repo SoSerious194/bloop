@@ -145,12 +145,12 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     private var proxy: UITextDocumentProxy { textDocumentProxy }
 
     private var contextBefore: String {
-        isComposing ? model.query : (proxy.documentContextBeforeInput ?? "")
+        isComposing ? model.queryBeforeCursor : (proxy.documentContextBeforeInput ?? "")
     }
 
     private func insert(_ s: String) {
         if isComposing {
-            model.query += s
+            model.insertAtCursor(s)
             if isTranslating { scheduleTranslate() }
             if model.mode == .composing(.gif) { scheduleGIFSearch() }
         } else {
@@ -161,7 +161,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     private func deleteBackward(_ n: Int = 1) {
         guard n > 0 else { return }
         if isComposing {
-            model.query.removeLast(min(n, model.query.count))
+            model.deleteBeforeCursor(n)
             if isTranslating { scheduleTranslate() }
             if model.mode == .composing(.gif) { scheduleGIFSearch() }
         } else {
@@ -239,7 +239,13 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     }
 
     func keyboardView(_ view: KeyboardView, moveCursorBy offset: Int) {
-        guard !isComposing else { return }
+        if isComposing {
+            // Space-bar slide moves the cursor in Bloop's own field too.
+            model.moveCursor(by: offset)
+            resetTransientState()
+            refreshAfterEdit()
+            return
+        }
         proxy.adjustTextPosition(byCharacterOffset: offset)
         resetTransientState()
         // The context updates a beat after the move.
@@ -578,6 +584,10 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
             if tab == .images, model.imageResults.isEmpty, !model.imagesLoading { loadImages() }
         }
         model.onCopyImage = { [weak self] img in self?.copyImage(img) }
+        model.onRetryImages = { [weak self] in
+            Haptics.shared.modifier()
+            self?.loadImages()
+        }
         model.onOpenGIF = { [weak self] in self?.openGIFs() }
         model.onGIFTab = { [weak self] tab in
             guard let self else { return }
@@ -871,12 +881,18 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         imageTask = Task { @MainActor [weak self] in
             guard let self else { return }
             do {
-                let images = try await ImageSearch.search(q)
+                let outcome = try await ImageSearch.searchDetailed(q)
                 guard !Task.isCancelled else { return }
-                model.imageResults = images
+                model.imageResults = outcome.results
+                model.imagesProvider = outcome.provider
+                model.imagesNote = outcome.note
             } catch is CancellationError {
+            } catch WebSearchError.noResults {
+                model.imagesError = "No images found for “\(q)”."
             } catch {
-                model.imagesError = "No images found."
+                // Say what actually went wrong (bad key, monthly limit, timeout, offline…).
+                model.imagesError = (error as? LocalizedError)?.errorDescription
+                    ?? "Couldn't load images: \(ImageSearch.describe(error))."
             }
             model.imagesLoading = false
         }

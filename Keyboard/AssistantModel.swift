@@ -58,7 +58,38 @@ final class AssistantModel {
     }
 
     var mode: Mode = .typing
-    var query = ""
+    /// Text in the keyboard's own field (AI, search, translate…). Setting it from outside puts
+    /// the cursor at the end; typing goes through the cursor-aware helpers below.
+    var query = "" {
+        didSet { if !editingAtCursor { queryCursor = query.count } }
+    }
+    /// Cursor position in `query`, in characters.
+    var queryCursor = 0
+    @ObservationIgnored private var editingAtCursor = false
+
+    var queryBeforeCursor: String { String(query.prefix(min(queryCursor, query.count))) }
+
+    func insertAtCursor(_ text: String) {
+        let at = min(queryCursor, query.count)
+        editingAtCursor = true
+        query.insert(contentsOf: text, at: query.index(query.startIndex, offsetBy: at))
+        queryCursor = at + text.count
+        editingAtCursor = false
+    }
+
+    func deleteBeforeCursor(_ n: Int) {
+        let at = min(queryCursor, query.count), count = min(n, at)
+        guard count > 0 else { return }
+        let end = query.index(query.startIndex, offsetBy: at)
+        editingAtCursor = true
+        query.removeSubrange(query.index(end, offsetBy: -count)..<end)
+        queryCursor = at - count
+        editingAtCursor = false
+    }
+
+    func moveCursor(by offset: Int) {
+        queryCursor = max(0, min(query.count, queryCursor + offset))
+    }
     var suggestions: [Suggestion] = []
 
     // Answer state
@@ -70,6 +101,8 @@ final class AssistantModel {
     var imageResults: [ImageResult] = []
     var imagesLoading = false
     var imagesError: String?
+    var imagesProvider: String?
+    var imagesNote: String?
     /// Image shown large after a tap (long-press copies straight away).
     var previewImage: ImageResult?
     var summary = ""
@@ -156,6 +189,7 @@ final class AssistantModel {
     var onClearGIFSearch: () -> Void = {}
     var onSearchTab: (SearchTab) -> Void = { _ in }
     var onCopyImage: (ImageResult) -> Void = { _ in }
+    var onRetryImages: () -> Void = {}
     var onPickLanguage: (_ source: Bool) -> Void = { _ in }
     var onSelectLanguage: (String) -> Void = { _ in }
     var onSwapLanguages: () -> Void = {}
@@ -184,6 +218,8 @@ final class AssistantModel {
         imageResults = []
         imagesLoading = false
         imagesError = nil
+        imagesProvider = nil
+        imagesNote = nil
         previewImage = nil
         summary = ""
         isWorking = false

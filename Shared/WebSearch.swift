@@ -165,13 +165,48 @@ enum ImageSearch {
     }()
 
     static func search(_ query: String) async throws -> [ImageResult] {
-        if SerpApi.enabled { return try await SerpApi.images(query) }
+        try await searchDetailed(query).results
+    }
+
+    struct Outcome: Sendable {
+        let results: [ImageResult]
+        /// Where the images came from ("Google Images", "Openverse"…).
+        let provider: String
+        /// Set when Google Images failed and free sources were used instead.
+        let note: String?
+    }
+
+    static func searchDetailed(_ query: String) async throws -> Outcome {
+        var note: String?
+        if SerpApi.enabled {
+            do {
+                return Outcome(results: try await SerpApi.images(query), provider: "Google Images", note: nil)
+            } catch let e as SerpApi.Failure {
+                throw e   // bad key or monthly limit: say so rather than switching quietly
+            } catch {
+                note = "Google Images didn't respond (\(Self.describe(error))), so these are from free sources."
+            }
+        }
         let key = BloopSettings.braveSearchKey
-        if !key.isEmpty, let r = try? await brave(query, key: key), !r.isEmpty { return r }
-        if let r = try? await openverse(query), !r.isEmpty { return r }
+        if !key.isEmpty, let r = try? await brave(query, key: key), !r.isEmpty {
+            return Outcome(results: r, provider: "Brave", note: note)
+        }
+        if let r = try? await openverse(query), !r.isEmpty { return Outcome(results: r, provider: "Openverse", note: note) }
         let r = try await commons(query)
         if r.isEmpty { throw WebSearchError.noResults }
-        return r
+        return Outcome(results: r, provider: "Wikimedia Commons", note: note)
+    }
+
+    /// Short, human reason for a network failure.
+    static func describe(_ error: Error) -> String {
+        if let u = error as? URLError {
+            switch u.code {
+            case .timedOut: return "it took too long"
+            case .notConnectedToInternet, .networkConnectionLost: return "no internet connection"
+            default: return "network error \(u.code.rawValue)"
+            }
+        }
+        return error.localizedDescription
     }
 
     private static func json(_ url: URL, headers: [String: String] = [:]) async throws -> [String: Any] {
@@ -266,7 +301,8 @@ enum SerpApi {
 
     private static let session: URLSession = {
         let cfg = URLSessionConfiguration.ephemeral
-        cfg.timeoutIntervalForRequest = 12
+        // Google Images through SerpApi can take several seconds for a fresh search.
+        cfg.timeoutIntervalForRequest = 25
         return URLSession(configuration: cfg)
     }()
 
