@@ -57,6 +57,7 @@ struct BloopApp: App {
             return
         }
         if ProcessInfo.processInfo.arguments.contains("-translateSelfTest") {
+            print("[selftest] engine:", TranslateService.googleEnabled ? "Google" : "Apple")
             for target in ["hi", "ta", "es"] {
                 do {
                     let r = try await TranslateService.translate("Hello, how are you today?", from: "",

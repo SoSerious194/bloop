@@ -312,6 +312,10 @@ enum TranslateService {
         var req = URLRequest(url: c.url!, timeoutInterval: 8)
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        // Lets you restrict the key to Bloop's bundle IDs in Google Cloud ("iOS apps" restriction).
+        if let bundle = Bundle.main.bundleIdentifier {
+            req.setValue(bundle, forHTTPHeaderField: "X-Ios-Bundle-Identifier")
+        }
         var body: [String: String] = ["q": text, "target": target, "format": "text"]
         if !source.isEmpty { body["source"] = source }
         req.httpBody = try JSONSerialization.data(withJSONObject: body)
