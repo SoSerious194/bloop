@@ -8,20 +8,23 @@ struct TranslateLanguage: Identifiable, Hashable, Sendable {
     /// BCP-47 code ("hi", "zh-Hans", "pt-BR").
     let id: String
     let name: String
-    /// Apple's on-device translator handles it (offline once downloaded).
-    /// Otherwise it's translated by Apple Intelligence (beta) or Google, if you added a key.
-    let offline: Bool
+    enum Engine: Sendable { case offline, beta, google }
+    /// .offline: Apple's on-device translator. .beta: Apple Intelligence (tested, decent).
+    /// .google: needs a Google Cloud key (the on-device model can't do these well).
+    let engine: Engine
+    var offline: Bool { engine == .offline }
 }
 
 enum TranslateError: LocalizedError {
-    case needsDownload(String, String)
+    /// Language codes of an offline pair that isn't downloaded yet.
+    case needsDownload(from: String, to: String)
     case noFullAccess
     case failed(String)
 
     var errorDescription: String? {
         switch self {
         case .needsDownload(let from, let to):
-            "Download \(from) → \(to) in the Bloop app to translate offline."
+            "\(Locale.current.localizedString(forIdentifier: to) ?? to) needs a one-time download to translate offline."
         case .noFullAccess:
             "Turn on Full Access to use Google Translate."
         case .failed(let why):
@@ -41,18 +44,22 @@ enum TranslateService {
         "ar", "da", "de", "en", "es", "fi", "fr", "he", "hi", "id", "it", "ja", "ko", "ms", "nb", "nl",
         "pl", "pt-BR", "pt-PT", "ru", "sv", "th", "tr", "uk", "vi", "zh-Hans", "zh-Hant",
     ]
-    /// More languages, translated by Apple Intelligence (beta quality) or Google.
-    private static let extraCodes = [
-        "af", "am", "az", "be", "bg", "bn", "bs", "ca", "cs", "cy", "el", "et", "eu", "fa", "fil", "ga",
-        "gl", "gu", "ha", "hr", "hu", "hy", "is", "ka", "kk", "km", "kn", "ky", "lo", "lt", "lv", "mk",
-        "ml", "mn", "mr", "my", "ne", "pa", "ps", "ro", "si", "sk", "sl", "so", "sq", "sr", "sw", "ta",
-        "te", "tg", "ur", "uz", "xh", "yo", "zu",
+    /// Apple Intelligence translated these well in an on-device test of 55 languages (iOS 27.2).
+    private static let betaCodes = ["af", "ca", "fa", "mk", "sw"]
+    /// Everything else the on-device model garbled (wrong script, wrong language, half English),
+    /// so they're offered only with a Google Cloud key.
+    private static let googleCodes = [
+        "am", "az", "be", "bg", "bn", "bs", "cs", "cy", "el", "et", "eu", "fil", "ga", "gl", "gu", "ha",
+        "hr", "hu", "hy", "is", "ka", "kk", "km", "kn", "ky", "lo", "lt", "lv", "ml", "mn", "mr", "my",
+        "ne", "pa", "ps", "ro", "si", "sk", "sl", "so", "sq", "sr", "ta", "te", "tg", "ur", "uz", "xh",
+        "yo", "zu",
     ]
 
     static let languages: [TranslateLanguage] = {
         func name(_ code: String) -> String { Locale.current.localizedString(forIdentifier: code) ?? code }
-        return (appleCodes.map { TranslateLanguage(id: $0, name: name($0), offline: true) }
-            + extraCodes.map { TranslateLanguage(id: $0, name: name($0), offline: false) })
+        return (appleCodes.map { TranslateLanguage(id: $0, name: name($0), engine: .offline) }
+            + betaCodes.map { TranslateLanguage(id: $0, name: name($0), engine: .beta) }
+            + googleCodes.map { TranslateLanguage(id: $0, name: name($0), engine: .google) })
             .sorted { $0.name.localizedCompare($1.name) == .orderedAscending }
     }()
 
@@ -119,8 +126,16 @@ enum TranslateService {
 
     static var googleEnabled: Bool { !BloopSettings.googleTranslateKey.isEmpty }
 
-    /// Every language can be offered: offline ones via Apple, the rest via Apple Intelligence or Google.
-    static var available: [TranslateLanguage] { languages }
+    /// Offline + Beta always; the Google-only ones once you've added a Google key.
+    static var available: [TranslateLanguage] {
+        googleEnabled ? languages : languages.filter { $0.engine != .google }
+    }
+
+    /// Short label for the picker ("Offline" / "Beta"), nil when Google handles everything.
+    static func tag(for lang: TranslateLanguage) -> String? {
+        if googleEnabled { return nil }
+        return lang.engine == .offline ? "Offline" : "Beta"
+    }
 
     static func isOffline(_ code: String) -> Bool { appleCodes.contains(code) }
 
@@ -172,6 +187,19 @@ enum TranslateService {
         }
     }
 
+    // MARK: Download choices
+
+    /// Pairs you chose "Not now" for (remembered, so you're asked once).
+    static func declinedDownload(_ from: String, _ to: String) -> Bool {
+        BloopSettings.declinedTranslationDownloads.contains("\(from)>\(to)")
+    }
+
+    static func declineDownload(_ from: String, _ to: String) {
+        var set = Set(BloopSettings.declinedTranslationDownloads)
+        set.insert("\(from)>\(to)")
+        BloopSettings.declinedTranslationDownloads = Array(set)
+    }
+
     struct Result: Sendable {
         let text: String
         let detectedSource: String
@@ -193,12 +221,18 @@ enum TranslateService {
         if isOffline(normalized(src)), isOffline(target) {
             do {
                 return Result(text: try await apple(text, from: normalized(src), to: target), detectedSource: src)
-            } catch let e as TranslateError {
-                // Pack not downloaded yet: fall back to Apple Intelligence if it's available.
+            } catch TranslateError.needsDownload(let f, let t) {
+                // Never download on our own: ask first. If you said "Not now" for this pair,
+                // use Apple Intelligence instead.
+                if declinedDownload(f, t), let ai = try? await appleIntelligence(text, from: src, to: target) {
+                    return Result(text: ai, detectedSource: src)
+                }
+                throw TranslateError.needsDownload(from: f, to: t)
+            } catch {
                 if let ai = try? await appleIntelligence(text, from: src, to: target) {
                     return Result(text: ai, detectedSource: src)
                 }
-                throw e
+                throw error
             }
         }
         do {
@@ -225,7 +259,7 @@ enum TranslateService {
         let s = Locale.Language(identifier: source), t = Locale.Language(identifier: target)
         let status = await LanguageAvailability().status(from: s, to: t)
         guard status == .installed else {
-            throw TranslateError.needsDownload(name(source), name(target))
+            throw TranslateError.needsDownload(from: source, to: target)
         }
         // A fresh session per call (typing is debounced, so this is cheap enough).
         let session = TranslationSession(installedSource: s, target: t)
@@ -234,12 +268,40 @@ enum TranslateService {
 
     // MARK: Apple Intelligence fallback
 
+    /// The language's name in English plus its own name, which helps the model ("Filipino (Filipino)").
+    private static func promptName(_ code: String) -> String {
+        let english = Locale(identifier: "en").localizedString(forIdentifier: code) ?? code
+        let native = Locale(identifier: code).localizedString(forIdentifier: code) ?? ""
+        return native.isEmpty || native == english ? english : "\(english) (\(native))"
+    }
+
     private static func appleIntelligence(_ text: String, from source: String, to target: String) async throws -> String {
         guard AIService.onDeviceUnavailableReason == nil else { throw TranslateError.failed("Unavailable") }
-        let session = LanguageModelSession(instructions: "You translate text. Output only the translation, nothing else.")
-        let r = try await session.respond(to: "Translate from \(name(source)) into \(name(target)):\n\(text)",
-                                          options: GenerationOptions(temperature: 0.2, maximumResponseTokens: 400))
-        return r.content.trimmingCharacters(in: .whitespacesAndNewlines)
+        let from = promptName(source), to = promptName(target)
+        let attempts = [
+            "Translate from \(from) into \(to):\n\(text)",
+            // Stricter second try: the model sometimes just tidies up the original.
+            "Rewrite the following \(from) text in the \(to) language. Every word of your answer must be \(to), not \(from). Output only the \(to) text.\n\n\(text)",
+        ]
+        for prompt in attempts {
+            let session = LanguageModelSession(instructions: "You are a translator. You output only the translation in the requested language, nothing else.")
+            let r = try await session.respond(to: prompt, options: GenerationOptions(temperature: 0.2, maximumResponseTokens: 400))
+            let out = r.content.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !looksUntranslated(out, input: text, source: source, target: target) { return out }
+        }
+        throw TranslateError.failed("Apple Intelligence can't translate into \(name(target)) yet. Add a Google key in the Bloop app for this language.")
+    }
+
+    /// True when the "translation" is really the original (same words, or still in the source language).
+    static func looksUntranslated(_ output: String, input: String, source: String, target: String) -> Bool {
+        func letters(_ s: String) -> String { s.lowercased().filter(\.isLetter) }
+        if output.isEmpty || letters(output) == letters(input) { return true }
+        let r = NLLanguageRecognizer()
+        r.processString(output)
+        guard let (lang, p) = r.languageHypotheses(withMaximum: 1).first else { return false }
+        let src = source.split(separator: "-").first.map(String.init) ?? source
+        let tgt = target.split(separator: "-").first.map(String.init) ?? target
+        return lang.rawValue == src && lang.rawValue != tgt && p > 0.8 && letters(output).count > 6
     }
 
     // MARK: Google Cloud Translation (optional, bring your own key)

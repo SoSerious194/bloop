@@ -1,4 +1,5 @@
 import SwiftUI
+import Translation
 
 // MARK: - Top bar (suggestions ⟷ AI / search field)
 
@@ -30,6 +31,7 @@ struct TopBarView: View {
             }
             if case .composing(.translate) = model.mode {
                 languageRow.frame(height: 38)
+                if let offer = model.downloadOffer { downloadPrompt(offer).frame(height: 40) }
                 if let error = model.translateError {
                     Text(error)
                         .font(.caption)
@@ -46,6 +48,13 @@ struct TopBarView: View {
         // shadow over the chips/suggestions, so it's off for every scroll view in here.
         .scrollEdgeEffectHidden(true, for: .all)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        // Runs only after you tap Download (downloadConfig stays nil otherwise).
+        .translationTask(model.downloadConfig) { session in
+            nonisolated(unsafe) let session = session
+            let ok: Bool
+            do { try await session.prepareTranslation(); ok = true } catch { ok = false }
+            await MainActor.run { model.onDownloadFinished(ok) }
+        }
         .background(Color.clear)
     }
 
@@ -220,6 +229,35 @@ struct TopBarView: View {
         .buttonStyle(.plain)
     }
 
+    /// Asks before downloading a language pair for offline translation.
+    private func downloadPrompt(_ offer: AssistantModel.DownloadOffer) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "arrow.down.circle").foregroundStyle(model.theme.swiftUIAccent)
+            Text("Download \(TranslateService.name(offer.to)) for offline translation?")
+                .font(.footnote)
+                .lineLimit(2)
+                .minimumScaleFactor(0.85)
+            Spacer(minLength: 4)
+            if model.isDownloading {
+                ProgressView().controlSize(.small)
+            } else {
+                Button("Not now") { model.onDeclineDownload() }
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(model.theme.swiftUISecondary)
+                    .buttonStyle(.plain)
+                Button { model.onDownloadLanguage() } label: {
+                    Text("Download")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 10).frame(height: 28)
+                        .background(Capsule().fill(model.theme.swiftUIAccent))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 12)
+    }
+
     /// Search box over the language list (like emoji search), plus Done.
     private func languagesHeader(source: Bool) -> some View {
         HStack(spacing: 10) {
@@ -253,7 +291,7 @@ struct TopBarView: View {
         return ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 if model.languagePickSource, model.query.isEmpty {
-                    languageChip("Detect language", offline: nil) { model.onSelectLanguage("") }
+                    languageChip("Detect language", tag: nil) { model.onSelectLanguage("") }
                 }
                 if results.isEmpty {
                     Text("No matching language")
@@ -262,7 +300,7 @@ struct TopBarView: View {
                         .padding(.horizontal, 6)
                 }
                 ForEach(results) { lang in
-                    languageChip(lang.name, offline: TranslateService.googleEnabled ? nil : lang.offline) {
+                    languageChip(lang.name, tag: TranslateService.tag(for: lang)) {
                         model.onSelectLanguage(lang.id)
                     }
                 }
@@ -272,12 +310,12 @@ struct TopBarView: View {
         .scrollEdgeEffectHidden(true, for: .all)
     }
 
-    private func languageChip(_ title: String, offline: Bool?, action: @escaping () -> Void) -> some View {
+    private func languageChip(_ title: String, tag: String?, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 5) {
                 Text(title).font(.system(size: 15, weight: .medium))
-                if let offline {
-                    Text(offline ? "Offline" : "Beta")
+                if let tag {
+                    Text(tag)
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(model.theme.swiftUISecondary)
                 }
@@ -825,7 +863,7 @@ struct LanguageListView: View {
                 }
                 ForEach(TranslateService.available) { lang in
                     row(lang.name, code: lang.id, selected: lang.id == selected,
-                        tag: TranslateService.googleEnabled ? nil : (lang.offline ? "Offline" : "Beta"))
+                        tag: TranslateService.tag(for: lang))
                 }
             }
             .padding(.vertical, 4)

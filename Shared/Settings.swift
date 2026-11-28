@@ -92,6 +92,7 @@ enum BloopSettings {
         static let translateSource = "translateSource"
         static let translateTarget = "translateTarget"
         static let googleTranslateKey = "googleTranslateKey"
+        static let declinedDownloads = "declinedTranslationDownloads"
         // Data
         static let learned = "learnedWords"
         static let bigrams = "learnedBigrams"
@@ -169,6 +170,11 @@ enum BloopSettings {
     static var translateTarget: String {
         get { defaults.string(forKey: Key.translateTarget) ?? "" }
         set { defaults.set(newValue, forKey: Key.translateTarget) }
+    }
+    /// Language pairs you chose not to download ("en>hi").
+    static var declinedTranslationDownloads: [String] {
+        get { defaults.stringArray(forKey: Key.declinedDownloads) ?? [] }
+        set { defaults.set(newValue, forKey: Key.declinedDownloads) }
     }
     /// Optional Google Cloud Translation API key; empty = Apple's on-device translation.
     static var googleTranslateKey: String {

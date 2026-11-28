@@ -14,6 +14,22 @@ struct BloopApp: App {
     /// Debug aid: launch with `-aiSelfTest` to run one AI request and log the result.
     private static func selfTestIfRequested() async {
         #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-betaLanguagesSelfTest") {
+            let sample = "Good morning, I will call you tomorrow."
+            var ok: [String] = [], bad: [String] = []
+            for lang in TranslateService.languages where lang.engine == .beta {
+                do {
+                    let r = try await TranslateService.translate(sample, from: "en", to: lang.id, hasFullAccess: false)
+                    ok.append(lang.id)
+                    print("[selftest] beta OK", lang.id, ":", r.text.prefix(60))
+                } catch {
+                    bad.append(lang.id)
+                    print("[selftest] beta FAIL", lang.id)
+                }
+            }
+            print("[selftest] beta summary ok=\(ok.joined(separator: ",")) bad=\(bad.joined(separator: ","))")
+            return
+        }
         if ProcessInfo.processInfo.arguments.contains("-imageSearchSelfTest") {
             do {
                 let images = try await ImageSearch.search("golden retriever")
@@ -281,7 +297,7 @@ struct TranslateSection: View {
         } header: {
             Text("Translate")
         } footer: {
-            Text("Tap the translate button on the keyboard, type in any language, and the translation appears as you type. Offline languages use Apple's translator: free and private once downloaded. Beta languages are translated by Apple Intelligence on-device; quality varies. With a Google Cloud API key, Bloop uses Google Translate for everything (Google bills your Cloud account and the text goes to Google).")
+            Text("Tap the translate button on the keyboard, type in any language, and the translation appears as you type. Offline languages (26) use Apple's translator: free and private once downloaded. Beta languages (Afrikaans, Catalan, Persian, Swahili, Macedonian) use Apple Intelligence on-device. Add a Google Cloud API key to unlock about 50 more, including Tamil, Telugu, Bengali, Marathi, Gujarati, Punjabi, Urdu and Filipino (Google bills your Cloud account and the text goes to Google).")
         }
         .task(id: "\(downloadSource)>\(target)") { await refreshStatus() }
         .translationTask(downloadConfig) { session in

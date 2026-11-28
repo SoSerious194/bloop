@@ -1,4 +1,5 @@
 import Foundation
+import Translation
 import Observation
 
 enum AssistantKind: Equatable {
@@ -83,6 +84,12 @@ final class AssistantModel {
     var detectedSource = ""
     var isTranslating = false
     var translateError: String?
+    /// An offline language pair that needs downloading; we ask before downloading anything.
+    struct DownloadOffer: Equatable { let from: String; let to: String }
+    var downloadOffer: DownloadOffer?
+    /// Set only after you tap Download: starts Apple's download for that pair.
+    var downloadConfig: TranslationSession.Configuration?
+    var isDownloading = false
     /// Whether the language list / search is picking the source (true) or target language.
     var languagePickSource = false
 
@@ -134,6 +141,9 @@ final class AssistantModel {
     var onSelectLanguage: (String) -> Void = { _ in }
     var onSwapLanguages: () -> Void = {}
     var onLanguageSearch: () -> Void = {}
+    var onDownloadLanguage: () -> Void = {}
+    var onDeclineDownload: () -> Void = {}
+    var onDownloadFinished: (Bool) -> Void = { _ in }
     var onPasteFresh: () -> Void = {}
     var onPasteClip: (ClipItem) -> Void = { _ in }
     var onPinClip: (UUID) -> Void = { _ in }

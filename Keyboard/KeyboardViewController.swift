@@ -534,7 +534,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         // AI and web search keep a strip under the field: quick actions, then suggestions.
         let chips: CGFloat = (model.mode == .composing(.ask) || model.mode == .composing(.search)) ? 38
             : (model.mode == .composing(.emoji) || model.mode == .composing(.language)) ? 46
-            : isTranslating ? 38 + (model.translateError == nil ? 0 : 28) : 0
+            : isTranslating ? 38 + (model.translateError == nil ? 0 : 28) + (model.downloadOffer == nil ? 0 : 40) : 0
         topBarHeight.constant = 46 + chips
         heightConstraint.constant = 46 + chips + keyboard.preferredHeight
         panel.view.isHidden = !isPanel
@@ -584,6 +584,34 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
             model.mode = .languages(source: source)
             updateLayout()
         }
+        model.onDeclineDownload = { [weak self] in
+            guard let self, let offer = model.downloadOffer else { return }
+            Haptics.shared.selectionTick()
+            TranslateService.declineDownload(offer.from, offer.to)
+            model.downloadOffer = nil
+            updateLayout()
+            scheduleTranslate()   // now uses Apple Intelligence for this pair
+        }
+        model.onDownloadLanguage = { [weak self] in
+            guard let self, let offer = model.downloadOffer else { return }
+            Haptics.shared.modifier()
+            model.isDownloading = true
+            model.downloadConfig = .init(source: Locale.Language(identifier: offer.from),
+                                         target: Locale.Language(identifier: offer.to))
+        }
+        model.onDownloadFinished = { [weak self] ok in
+            guard let self else { return }
+            model.isDownloading = false
+            model.downloadConfig = nil
+            if ok {
+                Haptics.shared.success()
+                model.downloadOffer = nil
+                scheduleTranslate()
+            } else {
+                model.translateError = "Couldn't download here. Open the Bloop app → Translate → Download."
+            }
+            updateLayout()
+        }
         model.onLanguageSearch = { [weak self] in
             guard let self else { return }
             Haptics.shared.modifier()
@@ -610,6 +638,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
                 model.translateTarget = code
                 BloopSettings.translateTarget = code
             }
+            model.downloadOffer = nil
             guard !model.translateTarget.isEmpty else { return }   // still need a target
             model.mode = .composing(.translate)
             refreshAppearance()
@@ -763,11 +792,14 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         Haptics.shared.modifier()
         aiTask?.cancel()
         resetTransientState()
-        model.translateSource = BloopSettings.translateSource
-        model.translateTarget = BloopSettings.translateTarget
+        // A saved language that's no longer offered (e.g. Google-only without a key) is cleared.
+        let offered = Set(TranslateService.available.map(\.id))
+        model.translateSource = offered.contains(BloopSettings.translateSource) ? BloopSettings.translateSource : ""
+        model.translateTarget = offered.contains(BloopSettings.translateTarget) ? BloopSettings.translateTarget : ""
         model.detectedSource = ""
         model.translateError = nil
         model.isTranslating = false
+        model.downloadOffer = nil
         model.query = ""
         translationMarked = false
         setPage(.letters)
@@ -800,6 +832,11 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
                 model.detectedSource = r.detectedSource
                 model.translateError = nil
                 showTranslation(r.text)
+            } catch TranslateError.needsDownload(let from, let to) {
+                guard !Task.isCancelled else { return }
+                // Ask; never download without a tap.
+                model.translateError = nil
+                model.downloadOffer = .init(from: from, to: to)
             } catch {
                 guard !Task.isCancelled else { return }
                 model.translateError = error.localizedDescription
