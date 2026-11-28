@@ -831,7 +831,7 @@ struct AssistantPanelView: View {
             if let note = model.imagesNote {
                 Text(note).font(.caption).foregroundStyle(.orange)
             }
-            Text("Tap to preview · Touch and hold to copy" + (model.imagesProvider.map { " · \($0)" } ?? ""))
+            Text("Tap to add · Touch and hold for options" + (model.imagesProvider.map { " · \($0)" } ?? ""))
                 .font(.caption)
                 .foregroundStyle(model.theme.swiftUISecondary)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 6) {
@@ -863,10 +863,13 @@ struct AssistantPanelView: View {
             }
             .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             .contentShape(RoundedRectangle(cornerRadius: 8))
-            .onTapGesture { model.previewImage = img }
-            .onLongPressGesture(minimumDuration: 0.4) { model.onCopyImage(img) }
+            .onTapGesture { model.onSendImage(img) }
+            .onLongPressGesture(minimumDuration: 0.4) {
+                Haptics.shared.longPress()
+                model.previewImage = img
+            }
             .accessibilityLabel(img.title.isEmpty ? "Image" : img.title)
-            .accessibilityHint("Double-tap to preview. Touch and hold to copy.")
+            .accessibilityHint("Double-tap to add it to your message. Touch and hold for options.")
             .accessibilityAddTraits(.isButton)
     }
 
@@ -898,6 +901,7 @@ struct AssistantPanelView: View {
                         if let u = URL(string: img.pageURL) { model.onOpenURL(u) }
                         model.previewImage = nil
                     }
+                    pill("Cancel", "xmark") { model.previewImage = nil }
                 }
                 .padding(.horizontal, 20)
             }

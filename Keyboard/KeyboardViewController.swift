@@ -583,7 +583,8 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
             model.searchTab = tab
             if tab == .images, model.imageResults.isEmpty, !model.imagesLoading { loadImages() }
         }
-        model.onCopyImage = { [weak self] img in self?.copyImage(img) }
+        model.onCopyImage = { [weak self] img in self?.copyImage(img, thenShowKeys: false) }
+        model.onSendImage = { [weak self] img in self?.copyImage(img, thenShowKeys: true) }
         model.onRetryImages = { [weak self] in
             Haptics.shared.modifier()
             self?.loadImages()
@@ -595,7 +596,8 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
             model.gifTab = tab
             loadGIFs()
         }
-        model.onSendGIF = { [weak self] item in self?.sendGIF(item) }
+        model.onSendGIF = { [weak self] item in self?.sendGIF(item, thenShowKeys: true) }
+        model.onCopyGIF = { [weak self] item in self?.sendGIF(item, thenShowKeys: false) }
         model.onGIFSearch = { [weak self] in
             guard let self else { return }
             Haptics.shared.modifier()
@@ -704,7 +706,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
                 capturedChangeCount = UIPasteboard.general.changeCount
                 markClipboardSeen()
                 Haptics.shared.success()
-                model.flash("Image copied. Touch and hold the text field, then tap Paste.")
+                showKeysForPasting("Image")
                 return
             }
             Haptics.shared.key()
@@ -841,7 +843,16 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     }
 
     /// Keyboards can only type text, so a GIF goes on the clipboard (still animated) for pasting.
-    private func sendGIF(_ item: GIFItem) {
+    /// iOS gives keyboards no way to insert images or GIFs into the text field (text only), so
+    /// "adding" one means copying it and returning to the keys, ready for Paste in the chat.
+    private func showKeysForPasting(_ what: String) {
+        model.previewImage = nil
+        model.gifOptions = nil
+        closeAssistant()
+        model.flash("\(what) copied. Touch and hold the message box, then tap Paste.")
+    }
+
+    private func sendGIF(_ item: GIFItem, thenShowKeys: Bool) {
         guard hasFullAccess else {
             model.flash("Turn on Full Access to copy GIFs")
             return
@@ -859,7 +870,11 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
                 recents.insert(item, at: 0)
                 BloopSettings.recentGIFs = recents
                 Haptics.shared.success()
-                model.flash("GIF copied. Touch and hold the text field, then tap Paste.")
+                if thenShowKeys {
+                    showKeysForPasting(item.isSticker ? "Sticker" : "GIF")
+                } else {
+                    model.flash(item.isSticker ? "Sticker copied" : "GIF copied")
+                }
             } catch {
                 Haptics.shared.failure()
                 model.flash("Couldn't copy that GIF")
@@ -900,7 +915,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
 
     /// Long-press / "Copy image": puts the picture on the clipboard (keyboards can't insert
     /// images directly) and adds it to the clipboard history.
-    private func copyImage(_ img: ImageResult) {
+    private func copyImage(_ img: ImageResult, thenShowKeys: Bool) {
         guard hasFullAccess else {
             model.flash("Turn on Full Access to copy images")
             return
@@ -916,7 +931,11 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
                 markClipboardSeen()
                 ClipboardStore.shared.addImage(data: data)
                 Haptics.shared.success()
-                model.flash("Image copied. Touch and hold the text field, then tap Paste.")
+                if thenShowKeys {
+                    showKeysForPasting("Image")
+                } else {
+                    model.flash("Image copied")
+                }
             } catch {
                 Haptics.shared.failure()
                 model.flash("Couldn't copy that image")

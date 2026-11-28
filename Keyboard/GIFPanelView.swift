@@ -26,7 +26,53 @@ struct GIFPanelView: View {
                     .transition(.opacity)
             }
         }
+        .overlay {
+            if let item = model.gifOptions { options(item) }
+        }
         .animation(.easeOut(duration: 0.2), value: model.flashMessage)
+        .animation(.easeOut(duration: 0.2), value: model.gifOptions)
+    }
+
+    /// Long-press options: bigger preview, copy GIF, copy link.
+    private func options(_ item: GIFItem) -> some View {
+        ZStack {
+            Color.black.opacity(0.55)
+                .ignoresSafeArea()
+                .onTapGesture { model.gifOptions = nil }
+            VStack(spacing: 12) {
+                AnimatedGIFView(url: item.previewURL)
+                    .frame(width: min(220, 130 * item.aspect), height: 130)
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                HStack(spacing: 8) {
+                    optionButton(item.isSticker ? "Copy sticker" : "Copy GIF", "doc.on.doc", primary: true) {
+                        model.gifOptions = nil
+                        model.onCopyGIF(item)
+                    }
+                    if let page = item.pageURL, let url = URL(string: page) {
+                        optionButton("Copy link", "link") {
+                            model.gifOptions = nil
+                            model.onOpenURL(url)
+                        }
+                    }
+                    optionButton("Cancel", "xmark") { model.gifOptions = nil }
+                }
+            }
+            .padding(14)
+        }
+        .transition(.opacity)
+    }
+
+    private func optionButton(_ title: String, _ icon: String, primary: Bool = false,
+                              action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: icon)
+                .font(.system(size: 14, weight: .semibold))
+                .padding(.horizontal, 12)
+                .frame(height: 34)
+                .foregroundStyle(primary ? Color.white : model.theme.swiftUIText)
+                .background(Capsule().fill(primary ? model.theme.swiftUIAccent : model.theme.swiftUIKey))
+        }
+        .buttonStyle(.plain)
     }
 
     @ViewBuilder private var content: some View {
@@ -51,8 +97,12 @@ struct GIFPanelView: View {
                             .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                             .contentShape(Rectangle())
                             .onTapGesture { model.onSendGIF(item) }
+                            .onLongPressGesture(minimumDuration: 0.4) {
+                                Haptics.shared.longPress()
+                                model.gifOptions = item
+                            }
                             .accessibilityLabel(item.title.isEmpty ? "GIF" : item.title)
-                            .accessibilityHint("Copies the GIF so you can paste it")
+                            .accessibilityHint("Double-tap to add it to your message. Touch and hold for options.")
                             .accessibilityAddTraits(.isButton)
                     }
                 }

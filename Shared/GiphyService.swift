@@ -10,6 +10,8 @@ struct GIFItem: Identifiable, Hashable, Codable, Sendable {
     /// Bigger rendition that gets copied (≤ ~5 MB so it pastes everywhere).
     let shareURL: String
     let isSticker: Bool
+    /// GIPHY page for the GIF (for "Copy link").
+    var pageURL: String? = nil
 
     var aspect: Double { previewHeight > 0 ? previewWidth / previewHeight : 1 }
 }
@@ -77,7 +79,7 @@ enum GiphyService {
         func num(_ v: Any?) -> Double { Double(v as? String ?? "") ?? (v as? Double) ?? 0 }
         return GIFItem(id: id, title: d["title"] as? String ?? "", previewURL: previewURL,
                        previewWidth: num(preview["width"]), previewHeight: num(preview["height"]),
-                       shareURL: shareURL, isSticker: sticker)
+                       shareURL: shareURL, isSticker: sticker, pageURL: d["url"] as? String)
     }
 
     /// Raw GIF bytes for the clipboard (animation kept).

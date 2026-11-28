@@ -184,11 +184,19 @@ final class AssistantModel {
     var onOpenTranslate: () -> Void = {}
     var onOpenGIF: () -> Void = {}
     var onGIFTab: (GIFTab) -> Void = { _ in }
+    /// Tap: copy and switch back to the keys so you can paste into the chat.
     var onSendGIF: (GIFItem) -> Void = { _ in }
+    /// Copy only (from the options sheet).
+    var onCopyGIF: (GIFItem) -> Void = { _ in }
+    /// GIF whose options are showing after a long press.
+    var gifOptions: GIFItem?
     var onGIFSearch: () -> Void = {}
     var onClearGIFSearch: () -> Void = {}
     var onSearchTab: (SearchTab) -> Void = { _ in }
+    /// Copy only (from the options sheet).
     var onCopyImage: (ImageResult) -> Void = { _ in }
+    /// Tap: copy and switch back to the keys so you can paste into the chat.
+    var onSendImage: (ImageResult) -> Void = { _ in }
     var onRetryImages: () -> Void = {}
     var onPickLanguage: (_ source: Bool) -> Void = { _ in }
     var onSelectLanguage: (String) -> Void = { _ in }
