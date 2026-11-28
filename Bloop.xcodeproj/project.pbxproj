@@ -25,6 +25,7 @@
 		63C0A232BA9805C94755E336 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C5C6CE9FD824D8C3B8AD439 /* Theme.swift */; };
 		6988242A4C916E5A7557F0EA /* AssistantModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9059B17D9C8717B577C536B4 /* AssistantModel.swift */; };
 		6CB7DAC153A569445BDF771F /* lexicon.txt in Resources */ = {isa = PBXBuildFile; fileRef = A4D7CF11B0F5EC94A9368557 /* lexicon.txt */; };
+		84BE00BA8EF0D0D844BC948A /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = CCD2FCD21C7AD41C3D8E1D29 /* Assets.xcassets */; };
 		919B62D1C38B07D986F9B3EB /* KeyboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D50B6B850B46B64D4CD3FDCE /* KeyboardView.swift */; };
 		95259D14DAB5A6642478A2F6 /* Suggestions.swift in Sources */ = {isa = PBXBuildFile; fileRef = EAE8AE89C1FC7A8D5AFBAFC5 /* Suggestions.swift */; };
 		A2897C309CFE359BC7D7A482 /* KeyboardViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = F53C7141B65854379A5F669E /* KeyboardViewController.swift */; };
@@ -89,6 +90,7 @@
 		C1740AD8EB26A11E8806B6C2 /* ClipboardPanelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardPanelView.swift; sourceTree = "<group>"; };
 		C21716AB7CFE929813338CE4 /* ClipboardStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardStore.swift; sourceTree = "<group>"; };
 		C34AF8EF9CA78184B8DACDFE /* Keyboard.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Keyboard.entitlements; sourceTree = "<group>"; };
+		CCD2FCD21C7AD41C3D8E1D29 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		D11480B59BB5F360D0A40BDC /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		D309A2BB00B4EA35E49A30B2 /* WebSearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebSearch.swift; sourceTree = "<group>"; };
 		D49556E88482DEEB23102F2B /* GiphyService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GiphyService.swift; sourceTree = "<group>"; };
@@ -136,6 +138,7 @@
 		904681F561AD5A998B42AB69 /* App */ = {
 			isa = PBXGroup;
 			children = (
+				CCD2FCD21C7AD41C3D8E1D29 /* Assets.xcassets */,
 				1524DD5DAD71F0638F97E628 /* Bloop.entitlements */,
 				A87996005DB1A2ED1BBF21FC /* BloopApp.swift */,
 			);
@@ -185,6 +188,7 @@
 			buildConfigurationList = C44E790F3623B0CFF4040F42 /* Build configuration list for PBXNativeTarget "Bloop" */;
 			buildPhases = (
 				7F4CBDA8EE45F350A6EC81F4 /* Sources */,
+				365039DDA464156784D748C4 /* Resources */,
 				72F4EF2E5764C6BFF59990E7 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
@@ -257,6 +261,14 @@
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		365039DDA464156784D748C4 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				84BE00BA8EF0D0D844BC948A /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		8101948D1580BED1D4958B5A /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
