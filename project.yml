@@ -43,6 +43,8 @@ targets:
         buildPhase: resources
       - path: Resources/emoji.txt
         buildPhase: resources
+      - path: Resources/ngrams.txt
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.tactilekb2q.Tactile.Keyboard

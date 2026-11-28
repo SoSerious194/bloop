@@ -128,6 +128,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         model.showSuggestionStrip = BloopSettings.showSuggestionStrip
         // Apple Intelligence features only where this iPhone supports them.
         model.aiSupport = AIService.support
+        if BloopSettings.suggestionEngine == .ai, BloopSettings.nextWordSuggestions { AIPredictor.shared.prewarm() }
         // Seamless: in chat apps whose message bar is attached to the keyboard (WhatsApp,
         // Instagram…) iOS adds ~16 pt of panel above us; plain text boxes don't, and a keyboard
         // can't tell which (its view, window and containers report identical frames). The bar is
@@ -317,6 +318,16 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         }
     }
 
+    /// Suggestion-strip chips for next-word guesses (best first in `next`).
+    private func nextWordSuggestions(_ next: [String]) -> [Suggestion] {
+        let cased = next.map { shouldAutoCapitalize() ? $0.prefix(1).uppercased() + $0.dropFirst() : $0 }
+        // Most likely word in the middle, like the typing suggestions.
+        let ordered = cased.count == 3 ? [cased[1], cased[0], cased[2]] : cased
+        // After a space, still offer an emoji for the word you just finished.
+        return withEmoji(ordered.map { Suggestion(text: $0, isPrimary: $0 == cased.first) },
+                         for: NextWordPredictor.words(in: contextBefore).last ?? "")
+    }
+
     /// Teaches the next-word predictor the word just finished (host field only).
     private func learnLastWord() {
         guard !isComposing, BloopSettings.nextWordSuggestions else { return }
@@ -485,18 +496,24 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         } else if lastSwipe == nil {
             let word = currentWord()
             if !word.isEmpty {
+                AIPredictor.shared.cancel()
                 model.suggestions = withEmoji(engine.suggestions(for: word), for: word)
             } else if BloopSettings.nextWordSuggestions, !isComposing,
                       // Nothing typed yet → show the toolbar, not guesses.
                       !contextBefore.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                       contextBefore.last.map({ $0.isWhitespace }) ?? true {
-                let next = NextWordPredictor.shared.predictions(after: contextBefore)
-                let cased = next.map { shouldAutoCapitalize() ? $0.prefix(1).uppercased() + $0.dropFirst() : $0 }
-                // Most likely word in the middle, like the typing suggestions.
-                let ordered = cased.count == 3 ? [cased[1], cased[0], cased[2]] : cased
-                // After a space, still offer an emoji for the word you just finished.
-                model.suggestions = withEmoji(ordered.map { Suggestion(text: $0, isPrimary: $0 == cased.first) },
-                                              for: NextWordPredictor.words(in: contextBefore).last ?? "")
+                let table = NextWordPredictor.shared.predictions(after: contextBefore)
+                model.suggestions = nextWordSuggestions(table)
+                // Apple Intelligence engine: blend in the model's guess when it arrives, if the
+                // text hasn't changed meanwhile.
+                if BloopSettings.suggestionEngine == .ai {
+                    let asked = contextBefore
+                    AIPredictor.shared.predict(after: asked) { [weak self] words in
+                        guard let self, self.contextBefore == asked, self.currentWord().isEmpty,
+                              !self.isComposing, self.lastSwipe == nil else { return }
+                        self.model.suggestions = self.nextWordSuggestions(AIPredictor.blend(ai: words, table: table))
+                    }
+                }
             } else {
                 model.suggestions = []
             }

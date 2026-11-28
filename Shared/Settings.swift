@@ -42,6 +42,25 @@ enum AIModelChoice: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+/// What powers next-word suggestions. Your own typing is learned and used in every mode.
+enum SuggestionSource: String, CaseIterable, Identifiable, Sendable {
+    /// A small built-in table of common phrases.
+    case basic
+    /// A word model built from Simple English Wikipedia (Resources/ngrams.txt).
+    case wikipedia
+    /// Apple Intelligence reads what you've written and guesses the next words.
+    case ai
+
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .basic: "Basic"
+        case .wikipedia: "Wikipedia"
+        case .ai: "Apple Intelligence"
+        }
+    }
+}
+
 enum KeyboardHeight: String, CaseIterable, Identifiable, Sendable {
     case short, normal, tall
     var id: String { rawValue }
@@ -65,6 +84,7 @@ enum BloopSettings {
         // Text correction
         static let suggestionStrip = "showSuggestionStrip"
         static let nextWord = "nextWordSuggestions"
+        static let suggestionEngine = "suggestionEngine"
         static let autocorrect = "autocorrect"
         static let autocap = "autoCapitalize"
         static let doubleSpace = "doubleSpacePeriod"
@@ -150,6 +170,11 @@ enum BloopSettings {
     static var splitKeyboard: Bool { get { bool(Key.splitKeyboard, false) } set { defaults.set(newValue, forKey: Key.splitKeyboard) } }
     static var keyPopups: Bool { get { bool(Key.popups, true) } set { defaults.set(newValue, forKey: Key.popups) } }
     static var longPressSymbols: Bool { get { bool(Key.longPressSymbols, true) } set { defaults.set(newValue, forKey: Key.longPressSymbols) } }
+    /// Wikipedia unless the user picks another engine.
+    static var suggestionEngine: SuggestionSource {
+        get { SuggestionSource(rawValue: defaults.string(forKey: Key.suggestionEngine) ?? "") ?? .wikipedia }
+        set { defaults.set(newValue.rawValue, forKey: Key.suggestionEngine) }
+    }
     static var keyboardHeight: KeyboardHeight {
         get { KeyboardHeight(rawValue: defaults.string(forKey: Key.height) ?? "") ?? .normal }
         set { defaults.set(newValue.rawValue, forKey: Key.height) }

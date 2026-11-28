@@ -44,6 +44,10 @@ Bloop isn't on the App Store. You build it from this repo with Xcode and a free 
 
 - **Glide typing.** The decoder matches your finger's path against each candidate word's ideal path, weighted by frequency from a bundled 70k-word lexicon. One backspace deletes a whole glided word.
 - **Suggestions and next-word predictions** that learn from what you type, on this device only.
+- **Three suggestion engines** to choose from in settings, all on-device:
+  - **Wikipedia** (default): a word model built from Simple English Wikipedia
+  - **Basic**: a small built-in list of common phrases, the lightest option
+  - **Apple Intelligence**: reads your whole sentence and adds its best guess to Wikipedia's (on supported iPhones)
 - **Autocorrect.** Backspace straight after a correction undoes it and teaches Bloop the word.
 - **Emoji suggestions.** Type "laugh", "pizza" or "party" and the matching emoji appears in the suggestion bar.
 - **Gboard-style gestures:**
@@ -177,6 +181,11 @@ Everything works without keys. These unlock extras, and you paste them into the 
 - **Tools:**
   - `Tools/gen_emoji.py` rebuilds `Resources/emoji.txt` from Unicode's `emoji-test.txt`.
   - `Tools/gen_lexicon.swift` rebuilds `Resources/lexicon.txt` from macOS's spell-checker word frequencies.
+  - `Tools/gen_ngrams.py` builds the Wikipedia next-word model (`Resources/ngrams.txt`) from a Wikipedia dump; the steps are at the top of the file.
+  - `Tools/PredictBench` scores next-word accuracy for each suggestion engine:
+    ```bash
+    swiftc -O -parse-as-library -o /tmp/predictbench Shared/Settings.swift Shared/GiphyService.swift Keyboard/NGramModel.swift Keyboard/NextWordPredictor.swift Keyboard/AIPredictor.swift Tools/PredictBench/*.swift && /tmp/predictbench
+    ```
   - `Tools/SwipeBench` is an offline glide-typing accuracy benchmark:
     ```bash
     swiftc -O -o /tmp/bench Shared/Settings.swift Keyboard/Lexicon.swift Keyboard/SwipeDecoder.swift Tools/SwipeBench/main.swift && /tmp/bench 0.25
@@ -198,3 +207,5 @@ Issues and pull requests are welcome. If you change how typing feels, run `Swipe
 ## License
 
 Bloop is released under the [MIT License](LICENSE). Use it, change it and ship it however you like, as long as you **keep the copyright notice crediting Hozefa Khety**. A link back to this repo is appreciated.
+
+One data file is different: `Resources/ngrams.txt` is derived from [Simple English Wikipedia](https://simple.wikipedia.org) text, so it's under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Credit Wikipedia's contributors if you reuse it, and share changes to that file under the same license. The rest of the code stays MIT.

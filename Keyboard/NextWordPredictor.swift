@@ -2,8 +2,9 @@ import Foundation
 
 /// Next-word suggestions shown after you finish a word.
 ///
-/// Combines a small built-in table of common English word pairs with pairs learned from what
-/// you type (stored on-device in the App Group). Learned pairs win as soon as you've used them.
+/// Combines a small built-in table of common English word pairs, the Wikipedia word model
+/// (unless the Basic engine is chosen) and pairs learned from what you type (stored on-device
+/// in the App Group). Learned pairs win as soon as you've used them.
 @MainActor
 final class NextWordPredictor {
     static let shared = NextWordPredictor()
@@ -126,8 +127,12 @@ final class NextWordPredictor {
     ]
 
     /// Suggestions for the word after `context` (text before the cursor).
-    func predictions(after context: String, limit: Int = 3) -> [String] {
+    func predictions(after context: String, limit: Int = 3,
+                     engine: SuggestionSource = BloopSettings.suggestionEngine) -> [String] {
         let words = Self.words(in: context)
+        let wiki = engine != .basic ? NGramModel.shared : nil
+        let w = Self.weights
+        let seedWeight = wiki == nil ? 1.0 : w.seed
         let atSentenceStart = Self.isSentenceStart(context)
         var scores: [String: Double] = [:]
 
@@ -136,17 +141,34 @@ final class NextWordPredictor {
         }
 
         if atSentenceStart {
-            add(Self.seed["<s>"] ?? [], weight: 1)
+            add(Self.seed["<s>"] ?? [], weight: seedWeight)
+            if let wiki { add(wiki.next(after: "<s>"), weight: w.wikiWord) }
             if let l = learned["<s>"] { add(ranked(l), weight: 3) }
         } else if let last = words.last {
-            if words.count >= 2, let pair = Self.seed[words.suffix(2).joined(separator: " ")] {
-                add(pair, weight: 1.6)
+            let pairKey = words.count >= 2 ? words.suffix(2).joined(separator: " ") : nil
+            if let pairKey, let pair = Self.seed[pairKey] {
+                add(pair, weight: 1.6 * seedWeight)
             }
-            add(Self.seed[last] ?? [], weight: 1)
+            add(Self.seed[last] ?? [], weight: seedWeight)
+            if let wiki {
+                // Two words of context beat one; the model keeps a two-word line only when it
+                // predicts something different from the last word alone.
+                // `words` are already lower case except "I", matching the model's keys.
+                if let pairKey { add(wiki.next(after: pairKey), weight: w.wikiPair) }
+                add(wiki.next(after: last), weight: w.wikiWord)
+            }
             if let l = learned[last] { add(ranked(l), weight: 3) }
         }
-        return scores.sorted { $0.value > $1.value }.prefix(limit).map(\.key)
+        // Ties broken alphabetically so the strip doesn't shuffle between identical contexts.
+        return scores.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }
+            .prefix(limit).map(\.key)
     }
+
+    /// How much each source counts when blending (learned pairs always count 3). Tuned with
+    /// Tools/PredictBench --sweep: the built-in chat phrases lead when they have an answer
+    /// (36.8% top-3 on everyday messages vs 35.5% for Basic), Wikipedia fills in the rest
+    /// (35.0% on held-out Wikipedia text vs 7.9%).
+    static var weights = (seed: 1.6, wikiPair: 1.0, wikiWord: 0.5)
 
     /// Records the word just committed after its previous word.
     func learn(context: String) {

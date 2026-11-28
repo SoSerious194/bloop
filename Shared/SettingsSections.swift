@@ -11,6 +11,20 @@ struct BloopSettingsSections: View {
 
     @AppStorage(K.haptics, store: BloopSettings.defaults) private var haptics = HapticStrength.medium.rawValue
     @AppStorage(K.height, store: BloopSettings.defaults) private var height = KeyboardHeight.normal.rawValue
+    @AppStorage(K.suggestionEngine, store: BloopSettings.defaults) private var suggestionEngine = SuggestionSource.wikipedia.rawValue
+
+    /// Apple Intelligence is offered only where this device can run it.
+    private var engines: [SuggestionSource] {
+        SuggestionSource.allCases.filter { $0 != .ai || AIService.support == .available }
+    }
+
+    private var engineFooter: String {
+        switch SuggestionSource(rawValue: suggestionEngine) ?? .wikipedia {
+        case .basic: "Basic: a small built-in list of common phrases. Lightest and fastest."
+        case .wikipedia: "Wikipedia: a word model built from Simple English Wikipedia, on this device. Fast and offline."
+        case .ai: "Apple Intelligence: reads your whole sentence and adds its best guess to Wikipedia's, on this device. Takes a moment, so Wikipedia's guesses show first."
+        }
+    }
 
     var body: some View {
         Section {
@@ -29,6 +43,10 @@ struct BloopSettingsSections: View {
         Section {
             SettingToggle("Show suggestion strip", key: K.suggestionStrip, default: true, onChange: onChange)
             SettingToggle("Next-word suggestions", key: K.nextWord, default: true, onChange: onChange)
+            Picker("Suggestions", selection: $suggestionEngine) {
+                ForEach(engines) { Text($0.label).tag($0.rawValue) }
+            }
+            .onChange(of: suggestionEngine) { _, _ in onChange() }
             SettingToggle("Emoji suggestions", subtitle: "Shows an emoji for words like “laugh” or “pizza”",
                           key: K.emojiSuggestions, default: true, onChange: onChange)
             SettingToggle("Auto-correction", key: K.autocorrect, default: true, onChange: onChange)
@@ -38,6 +56,8 @@ struct BloopSettingsSections: View {
             SettingToggle("Learn new words", key: K.learnWords, default: true, onChange: onChange)
         } header: {
             Text("Text correction")
+        } footer: {
+            Text("\(engineFooter) Words you type are learned and suggested in every mode.")
         }
 
         Section {
