@@ -32,8 +32,13 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     private var isShowing: Bool { if case .showing = model.mode { true } else { false } }
     /// A panel (answer, results or settings) is covering the keys.
     private var isPanel: Bool {
-        isShowing || model.mode == .settings || model.mode == .emoji || model.mode == .clipboard
+        if case .languages = model.mode { return true }
+        return isShowing || model.mode == .settings || model.mode == .emoji || model.mode == .clipboard
     }
+    private var isTranslating: Bool { if case .composing(.translate) = model.mode { true } else { false } }
+    private var translateTask: Task<Void, Never>?
+    /// The live translation is shown as marked (composing) text until committed.
+    private var translationMarked = false
 
     // MARK: Lifecycle
 
@@ -142,13 +147,19 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     }
 
     private func insert(_ s: String) {
-        if isComposing { model.query += s } else { proxy.insertText(s) }
+        if isComposing {
+            model.query += s
+            if isTranslating { scheduleTranslate() }
+        } else {
+            proxy.insertText(s)
+        }
     }
 
     private func deleteBackward(_ n: Int = 1) {
         guard n > 0 else { return }
         if isComposing {
             model.query.removeLast(min(n, model.query.count))
+            if isTranslating { scheduleTranslate() }
         } else {
             for _ in 0..<n { proxy.deleteBackward() }
         }
@@ -489,7 +500,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         keyboard.keyBorders = BloopSettings.keyBorders
         keyboard.needsGlobe = needsInputModeSwitchKey
         if let kind = model.kind, isComposing {
-            keyboard.returnLabel = kind == .ask ? "Ask" : kind == .emoji ? "Done" : "Search"
+            keyboard.returnLabel = kind == .ask ? "Ask" : (kind == .emoji || kind == .translate) ? "Done" : "Search"
             keyboard.returnIsPrimary = true
         } else {
             let (label, primary) = returnKeyStyle(proxy.returnKeyType ?? .default)
@@ -516,7 +527,8 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         let landscape = traitCollection.verticalSizeClass == .compact
         keyboard.rowHeight = (landscape ? 40 : 54) * BloopSettings.keyboardHeight.scale
         let chips: CGFloat = (model.mode == .composing(.ask) && model.fieldHasText) ? 38
-            : model.mode == .composing(.emoji) ? 46 : 0
+            : model.mode == .composing(.emoji) ? 46
+            : isTranslating ? 38 + (model.translateError == nil ? 0 : 28) : 0
         topBarHeight.constant = 46 + chips
         heightConstraint.constant = 46 + chips + keyboard.preferredHeight
         panel.view.isHidden = !isPanel
@@ -547,6 +559,41 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         }
         model.onInsertEmoji = { [weak self] in self?.insertEmoji($0) }
         model.onOpenClipboard = { [weak self] in self?.openClipboard() }
+        model.onOpenTranslate = { [weak self] in self?.openTranslate() }
+        model.onPickLanguage = { [weak self] source in
+            guard let self else { return }
+            Haptics.shared.modifier()
+            model.mode = .languages(source: source)
+            updateLayout()
+        }
+        model.onSelectLanguage = { [weak self] code in
+            guard let self, case .languages(let source) = model.mode else { return }
+            Haptics.shared.selectionTick()
+            if source {
+                model.translateSource = code
+                BloopSettings.translateSource = code
+            } else if !code.isEmpty {
+                model.translateTarget = code
+                BloopSettings.translateTarget = code
+            }
+            guard !model.translateTarget.isEmpty else { return }   // still need a target
+            model.mode = .composing(.translate)
+            refreshAppearance()
+            updateLayout()
+            scheduleTranslate()
+        }
+        model.onSwapLanguages = { [weak self] in
+            guard let self else { return }
+            Haptics.shared.selectionTick()
+            let newSource = model.translateTarget
+            let oldSource = model.translateSource.isEmpty ? model.detectedSource : model.translateSource
+            let newTarget = oldSource.isEmpty ? "en" : oldSource
+            model.translateSource = newSource
+            model.translateTarget = newTarget
+            BloopSettings.translateSource = newSource
+            BloopSettings.translateTarget = newTarget
+            scheduleTranslate()
+        }
         model.onPasteFresh = { [weak self] in self?.pasteFreshClipboard() }
         model.onPasteClip = { [weak self] item in
             guard let self else { return }
@@ -613,6 +660,90 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
             }
         }
         model.onOpenURL = { [weak self] in self?.open($0) }
+    }
+
+    // MARK: Translate
+
+    private func openTranslate() {
+        Haptics.shared.modifier()
+        aiTask?.cancel()
+        resetTransientState()
+        model.translateSource = BloopSettings.translateSource
+        model.translateTarget = BloopSettings.translateTarget
+        model.detectedSource = ""
+        model.translateError = nil
+        model.isTranslating = false
+        model.query = ""
+        translationMarked = false
+        setPage(.letters)
+        // First time: pick the language to translate into.
+        model.mode = model.translateTarget.isEmpty ? .languages(source: false) : .composing(.translate)
+        refreshAppearance()
+        updateShift(afterEdit: true)
+        updateLayout()
+    }
+
+    private func scheduleTranslate() {
+        translateTask?.cancel()
+        let text = model.query
+        guard !model.translateTarget.isEmpty else { return }
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            showTranslation("")
+            model.isTranslating = false
+            model.translateError = nil
+            updateLayout()
+            return
+        }
+        model.isTranslating = true
+        let source = model.translateSource, target = model.translateTarget, access = hasFullAccess
+        translateTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(280))   // wait for a pause in typing
+            guard let self, !Task.isCancelled else { return }
+            do {
+                let r = try await TranslateService.translate(text, from: source, to: target, hasFullAccess: access)
+                guard !Task.isCancelled else { return }
+                model.detectedSource = r.detectedSource
+                model.translateError = nil
+                showTranslation(r.text)
+            } catch {
+                guard !Task.isCancelled else { return }
+                model.translateError = error.localizedDescription
+            }
+            model.isTranslating = false
+            updateLayout()
+        }
+    }
+
+    /// Shows the live translation in the text field as marked (composing) text, the way
+    /// CJK keyboards do: the host replaces it atomically, so nothing else gets deleted.
+    private func showTranslation(_ text: String) {
+        if text.isEmpty {
+            if translationMarked { proxy.setMarkedText("", selectedRange: NSRange(location: 0, length: 0)) }
+            return
+        }
+        if !translationMarked, let last = proxy.documentContextBeforeInput?.last, !last.isWhitespace {
+            proxy.insertText(" ")
+        }
+        proxy.setMarkedText(text, selectedRange: NSRange(location: (text as NSString).length, length: 0))
+        translationMarked = true
+    }
+
+    /// Done: keep the translation, clear the field for the next sentence.
+    private func commitTranslation() {
+        Haptics.shared.modifier()
+        let pending = translateTask
+        Task { @MainActor [weak self] in
+            await pending?.value
+            guard let self else { return }
+            if translationMarked {
+                proxy.unmarkText()
+                translationMarked = false
+            }
+            model.query = ""
+            model.translateError = nil
+            updateShift(afterEdit: true)
+            updateLayout()
+        }
     }
 
     // MARK: Clipboard
@@ -730,6 +861,12 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
             backToEmojiPanel()
             return
         }
+        if isTranslating || { if case .languages = model.mode { return true } else { return false } }() {
+            translateTask?.cancel()
+            if translationMarked { proxy.unmarkText(); translationMarked = false }  // keep what was translated
+            model.isTranslating = false
+            model.translateError = nil
+        }
         Haptics.shared.modifier()
         aiTask?.cancel()
         model.mode = .typing
@@ -745,6 +882,10 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
             backToEmojiPanel()
             return
         }
+        if isTranslating {
+            commitTranslation()
+            return
+        }
         let q = model.query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let kind = model.kind, !q.isEmpty else { return }
         Haptics.shared.modifier()
@@ -756,7 +897,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         switch kind {
         case .ask: stream(.ask(q))
         case .search: search(q)
-        case .emoji: break
+        case .emoji, .translate: break
         }
     }
 

@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-enum AssistantKind: Equatable { case ask, search, emoji }
+enum AssistantKind: Equatable { case ask, search, emoji, translate }
 
 /// A one-tap action on the text already in the field.
 struct QuickAction: Identifiable, Hashable {
@@ -42,6 +42,8 @@ final class AssistantModel {
         case emoji
         /// Clipboard history in place of the keys.
         case clipboard
+        /// Picking the translate source (true) or target (false) language.
+        case languages(source: Bool)
     }
 
     var mode: Mode = .typing
@@ -60,6 +62,13 @@ final class AssistantModel {
 
     var fieldHasText = false
     var showSuggestionStrip = true
+
+    // Translate
+    var translateSource = ""        // "" = detect
+    var translateTarget = ""
+    var detectedSource = ""
+    var isTranslating = false
+    var translateError: String?
 
     // Clipboard
     var clipItems: [ClipItem] = []
@@ -101,6 +110,10 @@ final class AssistantModel {
     var onEmojiSearch: () -> Void = {}
     var onSkinTone: (Int) -> Void = { _ in }
     var onOpenClipboard: () -> Void = {}
+    var onOpenTranslate: () -> Void = {}
+    var onPickLanguage: (_ source: Bool) -> Void = { _ in }
+    var onSelectLanguage: (String) -> Void = { _ in }
+    var onSwapLanguages: () -> Void = {}
     var onPasteFresh: () -> Void = {}
     var onPasteClip: (ClipItem) -> Void = { _ in }
     var onPinClip: (UUID) -> Void = { _ in }
@@ -109,7 +122,7 @@ final class AssistantModel {
 
     var kind: AssistantKind? {
         switch mode {
-        case .typing, .settings, .emoji, .clipboard: nil
+        case .typing, .settings, .emoji, .clipboard, .languages: nil
         case .composing(let k), .showing(let k): k
         }
     }

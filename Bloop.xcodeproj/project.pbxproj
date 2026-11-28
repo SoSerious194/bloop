@@ -18,6 +18,7 @@
 		244411FFFF71C75CC82BB5DB /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C5C6CE9FD824D8C3B8AD439 /* Theme.swift */; };
 		25698B1BE12304B4BF8A6ACD /* SwipeDecoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 743994B6234F1C55436D43B1 /* SwipeDecoder.swift */; };
 		3155D108F2152DDEA119D55D /* Haptics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77BEB4FFEBAAFAAC385F7477 /* Haptics.swift */; };
+		446E706528002694841934DB /* TranslateService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45291EF8FF47185C8E3332F3 /* TranslateService.swift */; };
 		54CD7C56E1244AD1859BE190 /* BloopKeyboard.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 2DC0E4059C0AAB9B6808CC11 /* BloopKeyboard.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		63C0A232BA9805C94755E336 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C5C6CE9FD824D8C3B8AD439 /* Theme.swift */; };
 		6988242A4C916E5A7557F0EA /* AssistantModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9059B17D9C8717B577C536B4 /* AssistantModel.swift */; };
@@ -30,6 +31,7 @@
 		AE8B69FDF11B10EDE1F64731 /* WebSearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = D309A2BB00B4EA35E49A30B2 /* WebSearch.swift */; };
 		B4802F6FB9285354DDB0F63A /* KeyLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = D799965D4AD235D0ED0B54D0 /* KeyLayout.swift */; };
 		B8F480A1F34A9A686FEF5E88 /* SettingsSections.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2FD408940287772D85B963A /* SettingsSections.swift */; };
+		BE6A003E4D9F914CD07408F0 /* TranslateService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45291EF8FF47185C8E3332F3 /* TranslateService.swift */; };
 		C00417A6EA0AA664C720A2D3 /* AIService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4604F681629CAF743597D6DA /* AIService.swift */; };
 		C18D07FC0CB9BE3C037ABFA8 /* NextWordPredictor.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFA0C43B4393E0161C6974E4 /* NextWordPredictor.swift */; };
 		C2709E44EBC7C48365D540D7 /* AssistantViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 898F64AB1A56DA0301B15529 /* AssistantViews.swift */; };
@@ -69,6 +71,7 @@
 		2DC0E4059C0AAB9B6808CC11 /* BloopKeyboard.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = BloopKeyboard.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		3C5C6CE9FD824D8C3B8AD439 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		3D2E8C22FDB37CFAC85B3C62 /* EmojiStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmojiStore.swift; sourceTree = "<group>"; };
+		45291EF8FF47185C8E3332F3 /* TranslateService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranslateService.swift; sourceTree = "<group>"; };
 		4604F681629CAF743597D6DA /* AIService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIService.swift; sourceTree = "<group>"; };
 		46A7FF32A5F6676AC93FE4DE /* emoji.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = emoji.txt; sourceTree = "<group>"; };
 		5551B5F906DDBC80283264A3 /* EmojiPanelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmojiPanelView.swift; sourceTree = "<group>"; };
@@ -161,6 +164,7 @@
 				0221003D25D660BFA1B59BA6 /* Settings.swift */,
 				B2FD408940287772D85B963A /* SettingsSections.swift */,
 				3C5C6CE9FD824D8C3B8AD439 /* Theme.swift */,
+				45291EF8FF47185C8E3332F3 /* TranslateService.swift */,
 				D309A2BB00B4EA35E49A30B2 /* WebSearch.swift */,
 			);
 			path = Shared;
@@ -280,6 +284,7 @@
 				95259D14DAB5A6642478A2F6 /* Suggestions.swift in Sources */,
 				25698B1BE12304B4BF8A6ACD /* SwipeDecoder.swift in Sources */,
 				244411FFFF71C75CC82BB5DB /* Theme.swift in Sources */,
+				446E706528002694841934DB /* TranslateService.swift in Sources */,
 				AE8B69FDF11B10EDE1F64731 /* WebSearch.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -294,6 +299,7 @@
 				ADDE99A8B6E08256A0B06F65 /* Settings.swift in Sources */,
 				A473ED01B0610A706D412910 /* SettingsSections.swift in Sources */,
 				63C0A232BA9805C94755E336 /* Theme.swift in Sources */,
+				BE6A003E4D9F914CD07408F0 /* TranslateService.swift in Sources */,
 				FBB8AE77A55B38AE5EE020A9 /* WebSearch.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

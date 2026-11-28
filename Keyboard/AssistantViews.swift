@@ -15,6 +15,7 @@ struct TopBarView: View {
                 case .settings: settingsHeader
                 case .emoji: emojiHeader
                 case .clipboard: clipboardHeader
+                case .languages(let source): languagesHeader(source: source)
                 }
             }
             .frame(height: 46)
@@ -23,6 +24,18 @@ struct TopBarView: View {
             }
             if case .composing(.emoji) = model.mode {
                 emojiResultsRow.frame(height: 46)
+            }
+            if case .composing(.translate) = model.mode {
+                languageRow.frame(height: 38)
+                if let error = model.translateError {
+                    Text(error)
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .padding(.horizontal, 14)
+                        .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+                }
             }
         }
         .foregroundStyle(t.swiftUIText)
@@ -59,11 +72,64 @@ struct TopBarView: View {
                     .buttonStyle(.plain)
                 }
             }
-            toolButton("magnifyingglass", label: "Search") { model.onOpen(.search) }
-            toolButton("doc.on.clipboard", label: "Clipboard", width: 32, secondary: true) { model.onOpenClipboard() }
-            toolButton("gearshape", label: "Keyboard settings", width: 32, secondary: true) { model.onOpenSettings() }
+            toolButton("magnifyingglass", label: "Search", width: 34) { model.onOpen(.search) }
+            toolButton("translate", label: "Translate", width: 30, secondary: true) { model.onOpenTranslate() }
+            toolButton("doc.on.clipboard", label: "Clipboard", width: 30, secondary: true) { model.onOpenClipboard() }
+            toolButton("gearshape", label: "Keyboard settings", width: 30, secondary: true) { model.onOpenSettings() }
         }
         .padding(.horizontal, 4)
+    }
+
+    /// From / ⇄ / To, under the translate field.
+    private var languageRow: some View {
+        let from = model.translateSource.isEmpty
+            ? (model.detectedSource.isEmpty ? "Detect language" : "\(TranslateService.name(model.detectedSource)) (detected)")
+            : TranslateService.name(model.translateSource)
+        return HStack(spacing: 6) {
+            languagePill(from) { model.onPickLanguage(true) }
+            Button { model.onSwapLanguages() } label: {
+                Image(systemName: "arrow.left.arrow.right")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(model.theme.swiftUIAccent)
+                    .frame(width: 32, height: 30)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Swap languages")
+            languagePill(model.translateTarget.isEmpty ? "Choose" : TranslateService.name(model.translateTarget)) {
+                model.onPickLanguage(false)
+            }
+            Spacer(minLength: 0)
+            if model.isTranslating { ProgressView().controlSize(.small).padding(.trailing, 6) }
+        }
+        .padding(.horizontal, 10)
+    }
+
+    private func languagePill(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Text(title).lineLimit(1).minimumScaleFactor(0.8)
+                Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold))
+            }
+            .font(.system(size: 14, weight: .medium))
+            .padding(.horizontal, 10)
+            .frame(height: 30)
+            .background(Capsule().fill(model.theme.swiftUIKey))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func languagesHeader(source: Bool) -> some View {
+        HStack {
+            Image(systemName: "translate").foregroundStyle(model.theme.swiftUIAccent)
+            Text(source ? "Translate from" : "Translate to").font(.headline)
+            Spacer()
+            Button("Done") { model.onSelectLanguage(source ? model.translateSource : model.translateTarget) }
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(model.theme.swiftUIAccent)
+                .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 16)
     }
 
     /// Gboard-style chip offering what you just copied.
@@ -185,12 +251,13 @@ struct TopBarView: View {
 
             Button { model.onEditQuery() } label: {
                 HStack(spacing: 6) {
-                    Image(systemName: kind == .ask ? "sparkles" : "magnifyingglass")
+                    Image(systemName: kind == .ask ? "sparkles" : kind == .translate ? "translate" : "magnifyingglass")
                         .foregroundStyle(model.theme.swiftUIAccent)
                     if model.query.isEmpty {
                         // Like a real text field: the cursor sits at the start, over the placeholder.
                         ZStack(alignment: .leading) {
-                            Text(kind == .ask ? "Ask anything…" : kind == .emoji ? "Search emoji" : "Search the web…")
+                            Text(kind == .ask ? "Ask anything…" : kind == .emoji ? "Search emoji"
+                                 : kind == .translate ? "Type to translate" : "Search the web…")
                                 .foregroundStyle(model.theme.swiftUISecondary)
                             if composing { Caret(color: model.theme.swiftUIAccent).offset(x: -1) }
                         }
@@ -279,6 +346,8 @@ struct AssistantPanelView: View {
             EmojiPanelView(model: model)
         } else if model.mode == .clipboard {
             ClipboardPanelView(model: model)
+        } else if case .languages(let source) = model.mode {
+            LanguageListView(model: model, source: source)
         } else {
             answerPanel
         }
@@ -478,6 +547,44 @@ struct AssistantPanelView: View {
                 .frame(maxWidth: small ? nil : .infinity)
                 .foregroundStyle(primary ? Color.white : model.theme.swiftUIText)
                 .background(Capsule().fill(primary ? model.theme.swiftUIAccent : model.theme.swiftUIKey))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+
+// MARK: - Translate language list
+
+struct LanguageListView: View {
+    @Bindable var model: AssistantModel
+    let source: Bool
+
+    var body: some View {
+        let selected = source ? model.translateSource : model.translateTarget
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                if source {
+                    row("Detect language", code: "", selected: selected.isEmpty)
+                }
+                ForEach(TranslateService.available) { lang in
+                    row(lang.name, code: lang.id, selected: lang.id == selected)
+                }
+            }
+            .padding(.vertical, 4)
+        }
+        .foregroundStyle(model.theme.swiftUIText)
+    }
+
+    private func row(_ title: String, code: String, selected: Bool) -> some View {
+        Button { model.onSelectLanguage(code) } label: {
+            HStack {
+                Text(title).font(.system(size: 16))
+                Spacer()
+                if selected { Image(systemName: "checkmark").foregroundStyle(model.theme.swiftUIAccent) }
+            }
+            .padding(.horizontal, 18)
+            .frame(height: 42)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }

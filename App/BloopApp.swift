@@ -1,4 +1,5 @@
 import SwiftUI
+import Translation
 
 @main
 struct BloopApp: App {
@@ -12,6 +13,17 @@ struct BloopApp: App {
     /// Debug aid: launch with `-aiSelfTest` to run one AI request and log the result.
     private static func selfTestIfRequested() async {
         #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-translateSelfTest") {
+            let target = BloopSettings.translateTarget.isEmpty ? "hi" : BloopSettings.translateTarget
+            do {
+                let r = try await TranslateService.translate("Hello, how are you today?", from: "",
+                                                             to: target, hasFullAccess: true)
+                print("[selftest] translate:", r.detectedSource, "→", target, ":", r.text)
+            } catch {
+                print("[selftest] translate error:", error.localizedDescription)
+            }
+            return
+        }
         guard ProcessInfo.processInfo.arguments.contains("-aiSelfTest") else { return }
         print("[selftest] model setting:", BloopSettings.aiModel.rawValue,
               "on-device reason:", AIService.onDeviceUnavailableReason ?? "available")
@@ -45,6 +57,7 @@ struct ContentView: View {
                 }
                 BloopSettingsSections(onHapticChange: { HapticPreview.play($0) }, allowsCustomColor: true)
                 aiSection
+                TranslateSection()
                 searchSection
                 Section {
                     LabeledContent("Learned words", value: "\(learnedCount)")
@@ -168,5 +181,75 @@ enum HapticPreview {
         for i in 0..<4 {
             DispatchQueue.main.asyncAfter(deadline: .now() + Double(i) * 0.09) { g.impactOccurred(intensity: intensity) }
         }
+    }
+}
+
+
+/// Pick languages, download them for offline translation, or add a Google key.
+struct TranslateSection: View {
+    @AppStorage(BloopSettings.Key.translateSource, store: BloopSettings.defaults) private var source = ""
+    @AppStorage(BloopSettings.Key.translateTarget, store: BloopSettings.defaults) private var target = ""
+    @AppStorage(BloopSettings.Key.googleTranslateKey, store: BloopSettings.defaults) private var googleKey = ""
+    @State private var downloadConfig: TranslationSession.Configuration?
+    @State private var status: LanguageAvailability.Status?
+
+    /// Apple needs an explicit source; "Detect" downloads from English.
+    private var downloadSource: String { source.isEmpty ? "en" : source }
+
+    var body: some View {
+        Section {
+            Picker("From", selection: $source) {
+                Text("Detect language").tag("")
+                ForEach(TranslateService.available) { Text($0.name).tag($0.id) }
+            }
+            Picker("To", selection: $target) {
+                Text("Choose…").tag("")
+                ForEach(TranslateService.available) { Text($0.name).tag($0.id) }
+            }
+            if googleKey.isEmpty, !target.isEmpty {
+                switch status {
+                case .installed?:
+                    Label("\(TranslateService.name(downloadSource)) → \(TranslateService.name(target)) works offline",
+                          systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                case .supported?:
+                    Button {
+                        downloadConfig = .init(source: Locale.Language(identifier: downloadSource),
+                                               target: Locale.Language(identifier: target))
+                    } label: {
+                        Label("Download \(TranslateService.name(downloadSource)) → \(TranslateService.name(target))",
+                              systemImage: "arrow.down.circle")
+                    }
+                case .unsupported?:
+                    Label("Apple can't translate this pair. Add a Google key below.", systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(.orange)
+                case nil:
+                    ProgressView()
+                @unknown default:
+                    EmptyView()
+                }
+            }
+            SecureField("Google Cloud Translation API key (optional)", text: $googleKey)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+        } header: {
+            Text("Translate")
+        } footer: {
+            Text("Tap the translate button on the keyboard, type in any language, and the translation appears as you type. Translation runs on-device with Apple's engine, so it's free and private once the languages are downloaded. With a Google Cloud API key, Bloop uses Google Translate instead (more languages; Google bills your Cloud account and the text goes to Google).")
+        }
+        .task(id: "\(downloadSource)>\(target)") { await refreshStatus() }
+        .translationTask(downloadConfig) { session in
+            // The session is only used here, on this task; the system owns its lifetime.
+            nonisolated(unsafe) let session = session
+            try? await session.prepareTranslation()   // shows Apple's download prompt
+            await MainActor.run { downloadConfig = nil }
+            await refreshStatus()
+        }
+    }
+
+    private func refreshStatus() async {
+        guard !target.isEmpty else { return }
+        status = nil
+        status = await LanguageAvailability().status(from: Locale.Language(identifier: downloadSource),
+                                                     to: Locale.Language(identifier: target))
     }
 }

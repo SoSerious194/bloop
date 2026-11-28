@@ -89,6 +89,9 @@ enum BloopSettings {
         // AI & search
         static let model = "aiModel"
         static let braveKey = "braveSearchKey"
+        static let translateSource = "translateSource"
+        static let translateTarget = "translateTarget"
+        static let googleTranslateKey = "googleTranslateKey"
         // Data
         static let learned = "learnedWords"
         static let bigrams = "learnedBigrams"
@@ -155,6 +158,21 @@ enum BloopSettings {
     static var braveSearchKey: String {
         get { defaults.string(forKey: Key.braveKey) ?? "" }
         set { defaults.set(newValue.trimmingCharacters(in: .whitespacesAndNewlines), forKey: Key.braveKey) }
+    }
+    /// Translate from this language ("" = detect automatically).
+    static var translateSource: String {
+        get { defaults.string(forKey: Key.translateSource) ?? "" }
+        set { defaults.set(newValue, forKey: Key.translateSource) }
+    }
+    /// Translate into this language ("" = not chosen yet).
+    static var translateTarget: String {
+        get { defaults.string(forKey: Key.translateTarget) ?? "" }
+        set { defaults.set(newValue, forKey: Key.translateTarget) }
+    }
+    /// Optional Google Cloud Translation API key; empty = Apple's on-device translation.
+    static var googleTranslateKey: String {
+        get { defaults.string(forKey: Key.googleTranslateKey) ?? "" }
+        set { defaults.set(newValue.trimmingCharacters(in: .whitespacesAndNewlines), forKey: Key.googleTranslateKey) }
     }
     /// Words the user typed that weren't in the dictionary, with use counts.
     static var learnedWords: [String: Int] {
