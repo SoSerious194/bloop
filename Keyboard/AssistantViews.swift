@@ -572,6 +572,7 @@ struct LanguageListView: View {
             }
             .padding(.vertical, 4)
         }
+        .scrollEdgeEffectHidden(true, for: .top)
         .foregroundStyle(model.theme.swiftUIText)
     }
 

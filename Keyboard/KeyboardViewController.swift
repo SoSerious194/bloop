@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate {
     private let keyboard = KeyboardView()
@@ -597,6 +598,16 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         model.onPasteFresh = { [weak self] in self?.pasteFreshClipboard() }
         model.onPasteClip = { [weak self] item in
             guard let self else { return }
+            if item.isImage {
+                // Keyboards can only type text, so an image goes back on the clipboard for a normal paste.
+                guard let data = ClipboardStore.shared.imageData(for: item) else { return }
+                UIPasteboard.general.setData(data, forPasteboardType: UTType.jpeg.identifier)
+                capturedChangeCount = UIPasteboard.general.changeCount
+                markClipboardSeen()
+                Haptics.shared.success()
+                model.flash("Image copied. Touch and hold the text field, then tap Paste.")
+                return
+            }
             Haptics.shared.key()
             model.mode = .typing
             proxy.insertText(item.text)
@@ -788,16 +799,34 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         refreshAfterEdit()
     }
 
+    /// Clipboard change count already copied into the history (this keyboard session).
+    private var capturedChangeCount = -1
+
+    /// Raw image bytes from the clipboard without decoding a full-size UIImage.
+    private static func imageData(from pb: UIPasteboard) -> Data? {
+        for type in [UTType.png, .jpeg, .heic, .tiff, .gif, .webP] {
+            if let d = pb.data(forPasteboardType: type.identifier) { return d }
+        }
+        return pb.image?.jpegData(compressionQuality: 0.85)
+    }
+
     private func openClipboard() {
         Haptics.shared.modifier()
         aiTask?.cancel()
         resetTransientState()
         let store = ClipboardStore.shared
         store.reload()
-        // You asked to see the clipboard, so this is when we read what's currently copied.
-        if hasFullAccess, BloopSettings.clipboardHistory, UIPasteboard.general.hasStrings,
-           let current = UIPasteboard.general.string {
-            store.add(current)
+        // You asked to see the clipboard, so this is when we read what's currently copied
+        // (only if it changed since we last looked, so the list doesn't reshuffle).
+        let pb = UIPasteboard.general
+        if hasFullAccess, BloopSettings.clipboardHistory, pb.changeCount != capturedChangeCount {
+            capturedChangeCount = pb.changeCount
+            if pb.hasImages, let data = Self.imageData(from: pb) {
+                store.addImage(data: data)
+            }
+            if pb.hasStrings, let current = pb.string {
+                store.add(current)
+            }
         }
         markClipboardSeen()
         model.clipItems = store.items
@@ -811,7 +840,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     private func openEmoji() {
         aiTask?.cancel()
         resetTransientState()
-        model.recentEmoji = EmojiStore.shared.recents
+        model.recentEmoji = EmojiStore.shared.mostUsed
         model.skinTone = BloopSettings.emojiSkinTone
         model.query = ""
         model.mode = .emoji
@@ -837,7 +866,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         resetTransientState()
         EmojiStore.shared.noteUsed(emoji)
         // Don't reshuffle the grid under the finger; recents refresh next time the panel opens.
-        if model.mode != .emoji { model.recentEmoji = EmojiStore.shared.recents }
+        if model.mode != .emoji { model.recentEmoji = EmojiStore.shared.mostUsed }
         model.fieldHasText = true
     }
 

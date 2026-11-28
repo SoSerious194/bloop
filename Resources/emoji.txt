@@ -10,6 +10,7 @@
 🙂	slightly smiling face	
 🙃	upside-down face	
 🫠	melting face	
+🫫	cracking face	
 😉	winking face	
 😊	smiling face with smiling eyes	
 😇	smiling face with halo	
@@ -199,6 +200,8 @@
 🫵	index pointing at the viewer	🫵🏻 🫵🏼 🫵🏽 🫵🏾 🫵🏿
 👍	thumbs up	👍🏻 👍🏼 👍🏽 👍🏾 👍🏿
 👎	thumbs down	👎🏻 👎🏼 👎🏽 👎🏾 👎🏿
+🫹	leftwards thumb sign	🫹🏻 🫹🏼 🫹🏽 🫹🏾 🫹🏿
+🫺	rightwards thumb sign	🫺🏻 🫺🏼 🫺🏽 🫺🏾 🫺🏿
 ✊	raised fist	✊🏻 ✊🏼 ✊🏽 ✊🏾 ✊🏿
 👊	oncoming fist	👊🏻 👊🏼 👊🏽 👊🏾 👊🏿
 🤛	left-facing fist	🤛🏻 🤛🏼 🤛🏽 🤛🏾 🤛🏿
@@ -676,6 +679,7 @@
 🦪	oyster	
 🐌	snail	
 🦋	butterfly	
+🫌	monarch butterfly	
 🐛	bug	
 🐜	ant	
 🐝	honeybee	
@@ -748,6 +752,7 @@
 🌶️	hot pepper	
 🫑	bell pepper	
 🥒	cucumber	
+🫝	pickle	
 🥬	leafy green	
 🥦	broccoli	
 🧄	garlic	
@@ -969,6 +974,7 @@
 🚦	vertical traffic light	
 🛑	stop sign	
 🚧	construction	
+🛙	lighthouse	
 ⚓	anchor	
 🛟	ring buoy	
 ⛵	sailboat	
@@ -1068,6 +1074,7 @@
 ☃️	snowman	
 ⛄	snowman without snow	
 ☄️	comet	
+🪋	meteor	
 🔥	fire	
 💧	droplet	
 🌊	water wave	
@@ -1320,6 +1327,7 @@
 🖌️	paintbrush	
 🖍️	crayon	
 📝	memo	
+🪌	eraser	
 💼	briefcase	
 📁	file folder	
 📂	open file folder	
@@ -1349,6 +1357,7 @@
 🔐	locked with key	
 🔑	key	
 🗝️	old key	
+🪍	net with handle	
 🔨	hammer	
 🪓	axe	
 ⛏️	pick	

@@ -52,7 +52,7 @@ struct ContentView: View {
             Form {
                 setupSection
                 Section("Try it") {
-                    TextField("Tap here, then switch to Bloop with 🌐", text: $tryText, axis: .vertical)
+                    TextField("Tap here, then switch to Bloop with the globe key", text: $tryText, axis: .vertical)
                         .lineLimit(3...6)
                 }
                 BloopSettingsSections(onHapticChange: { HapticPreview.play($0) }, allowsCustomColor: true)
@@ -81,7 +81,7 @@ struct ContentView: View {
             VStack(alignment: .leading, spacing: 10) {
                 step(1, "Open **Settings → General → Keyboard → Keyboards → Add New Keyboard** and pick **Bloop**.")
                 step(2, "Tap **Bloop** and turn on **Allow Full Access**. iOS needs it for haptics and web search. Nothing you type leaves your phone unless you search.")
-                step(3, "In any text field, hold 🌐 and choose Bloop.")
+                step(3, "In any text field, hold \(Image(systemName: "globe")) and choose Bloop.")
             }
             .padding(.vertical, 4)
             Button {
@@ -121,7 +121,7 @@ struct ContentView: View {
         } header: {
             Text("Apple Intelligence")
         } footer: {
-            Text("Tap ✨ on the keyboard to ask anything, or use quick actions (Fix grammar, Rewrite, Shorter…) on what you've typed. Answers come from Apple's on-device model: free, private and offline.")
+            Text("Tap \(Image(systemName: "sparkles")) on the keyboard to ask anything, or use quick actions (Fix grammar, Rewrite, Shorter…) on what you've typed. Answers come from Apple's on-device model: free, private and offline.")
         }
     }
 
@@ -134,7 +134,7 @@ struct ContentView: View {
         } header: {
             Text("Web search")
         } footer: {
-            Text("Tap 🔍 on the keyboard. Without a key, results come from Wikipedia and DuckDuckGo Instant Answers. With a Brave key you get full web results. Either way, Apple Intelligence writes a short overview.")
+            Text("Tap \(Image(systemName: "magnifyingglass")) on the keyboard. Without a key, results come from Wikipedia and DuckDuckGo Instant Answers. With a Brave key you get full web results. Either way, Apple Intelligence writes a short overview.")
         }
     }
 }
@@ -154,7 +154,7 @@ struct AskTestView: View {
                     do {
                         for try await partial in AIService.stream(.ask(question)) { answer = partial }
                     } catch {
-                        answer = "⚠️ \(error.localizedDescription)"
+                        answer = "Error: \(error.localizedDescription)"
                     }
                     working = false
                 }

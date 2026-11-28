@@ -12,7 +12,7 @@ Output format (UTF-8, one item per line):
 import re
 import sys
 
-MAX_VERSION = 17.0  # newest emoji iOS is likely to render; newer ones show as empty boxes
+MAX_VERSION = 99.0  # keep everything; the keyboard hides emoji the device can't draw yet
 
 # Gboard-style tabs: smileys and people share one tab, "Component" is dropped.
 GROUPS = {

@@ -87,7 +87,7 @@ final class AssistantModel {
     func flash(_ text: String) {
         flashMessage = text
         Task { @MainActor in
-            try? await Task.sleep(for: .seconds(1.6))
+            try? await Task.sleep(for: .seconds(max(1.6, Double(text.count) / 16)))
             if self.flashMessage == text { self.flashMessage = nil }
         }
     }

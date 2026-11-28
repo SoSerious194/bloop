@@ -13,7 +13,7 @@ struct ClipboardPanelView: View {
                 if !model.hasFullAccess {
                     notice("Turn on Full Access (Settings → General → Keyboard → Keyboards → Bloop) to use the clipboard.")
                 } else if !BloopSettings.clipboardHistory {
-                    notice("Clipboard history is off. Turn it on in ⚙︎ → Clipboard.")
+                    notice("Clipboard history is off. Turn it on in keyboard settings → Clipboard.")
                 }
                 let pinned = model.clipItems.filter(\.pinned)
                 let recent = model.clipItems.filter { !$0.pinned }
@@ -25,8 +25,22 @@ struct ClipboardPanelView: View {
             }
             .padding(10)
         }
+        .scrollEdgeEffectHidden(true, for: .top)
         .foregroundStyle(t.swiftUIText)
         .background(Color.clear)
+        .overlay(alignment: .bottom) {
+            if let msg = model.flashMessage {
+                Text(msg)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 14).padding(.vertical, 8)
+                    .background(Capsule().fill(Color.black.opacity(0.85)))
+                    .padding(12)
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.2), value: model.flashMessage)
     }
 
     private var empty: some View {
@@ -34,7 +48,7 @@ struct ClipboardPanelView: View {
             Image(systemName: "doc.on.clipboard")
                 .font(.system(size: 30))
                 .foregroundStyle(model.theme.swiftUISecondary)
-            Text("Copy text in any app, then open 📋 to find it here.")
+            Text("Copy text or images in any app, then open \(Image(systemName: "doc.on.clipboard")) to find them here.")
                 .font(.subheadline)
                 .multilineTextAlignment(.center)
             Text("Tap a clip to paste it. Pin it to keep it. Unpinned clips disappear after 1 hour.")
@@ -59,10 +73,24 @@ struct ClipboardPanelView: View {
 
     private func card(_ item: ClipItem) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(item.text)
-                .font(.system(size: 14))
-                .lineLimit(4)
-                .frame(maxWidth: .infinity, minHeight: 58, alignment: .topLeading)
+            if item.isImage {
+                Group {
+                    if let thumb = ClipboardStore.shared.thumbnail(for: item) {
+                        Image(uiImage: thumb).resizable().scaledToFill()
+                    } else {
+                        Image(systemName: "photo").font(.system(size: 24))
+                            .foregroundStyle(model.theme.swiftUISecondary)
+                    }
+                }
+                .frame(maxWidth: .infinity, minHeight: 84, maxHeight: 84)
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .accessibilityLabel("Copied image")
+            } else {
+                Text(item.text)
+                    .font(.system(size: 14))
+                    .lineLimit(4)
+                    .frame(maxWidth: .infinity, minHeight: 58, alignment: .topLeading)
+            }
             HStack(spacing: 0) {
                 Text(item.date, format: .relative(presentation: .numeric, unitsStyle: .abbreviated))
                     .font(.caption2)

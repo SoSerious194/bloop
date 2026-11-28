@@ -1,3 +1,4 @@
+import CoreText
 import Foundation
 
 struct EmojiItem: Hashable {
@@ -64,8 +65,13 @@ final class EmojiStore {
             }
             let parts = line.split(separator: "\t", omittingEmptySubsequences: false)
             guard parts.count >= 2 else { continue }
-            let variants = parts.count > 2 ? parts[2].split(separator: " ").map(String.init) : []
-            items.append(EmojiItem(emoji: String(parts[0]), name: String(parts[1]), variants: variants))
+            let emoji = String(parts[0])
+            // The bundled list includes the newest Unicode emoji; hide any this iOS can't draw yet
+            // (they'd show as empty boxes). They appear automatically after an iOS update.
+            guard Self.isDrawable(emoji) else { continue }
+            var variants = parts.count > 2 ? parts[2].split(separator: " ").map(String.init) : []
+            variants = variants.allSatisfy(Self.isDrawable) ? variants : []
+            items.append(EmojiItem(emoji: emoji, name: String(parts[1]), variants: variants))
         }
         flush()
         return result
@@ -105,13 +111,55 @@ final class EmojiStore {
         return scored.sorted { $0.1 > $1.1 }.prefix(limit).map(\.0)
     }
 
-    // MARK: Recents & tone
+    // MARK: Drawability
 
-    var recents: [String] { BloopSettings.recentEmoji }
+    private static let emojiFont = CTFontCreateWithName("AppleColorEmoji" as CFString, 20, nil)
+
+    /// True when Apple Color Emoji renders the sequence as one glyph (no fallback font,
+    /// no missing glyph). Unsupported or too-new emoji fail this check.
+    static func isDrawable(_ s: String) -> Bool {
+        let attr = NSAttributedString(string: s, attributes: [NSAttributedString.Key(kCTFontAttributeName as String): emojiFont])
+        let line = CTLineCreateWithAttributedString(attr)
+        var visible = 0
+        for run in (CTLineGetGlyphRuns(line) as? [CTRun]) ?? [] {
+            guard let attrs = CTRunGetAttributes(run) as? [String: Any],
+                  let anyFont = attrs[kCTFontAttributeName as String] else { return false }
+            let font = anyFont as! CTFont   // swiftlint:disable:this force_cast
+            guard (CTFontCopyPostScriptName(font) as String) == "AppleColorEmoji" else { return false }
+            let n = CTRunGetGlyphCount(run)
+            var glyphs = [CGGlyph](repeating: 0, count: n)
+            var advances = [CGSize](repeating: .zero, count: n)
+            CTRunGetGlyphs(run, CFRange(location: 0, length: n), &glyphs)
+            CTRunGetAdvances(run, CFRange(location: 0, length: n), &advances)
+            for i in 0..<n {
+                if glyphs[i] == 0 { return false }
+                if advances[i].width > 0 { visible += 1 }
+            }
+        }
+        return visible == 1
+    }
+
+    // MARK: Most used & tone
+
+    /// Emoji you use most, weighted toward recent use (like the system keyboards).
+    var mostUsed: [String] {
+        let now = Date().timeIntervalSince1970
+        return BloopSettings.emojiUsage
+            .map { (emoji: $0.key, score: $0.value.count / (1 + max(0, now - $0.value.last) / 604_800)) }
+            .sorted { $0.score > $1.score }
+            .prefix(32)
+            .map(\.emoji)
+    }
 
     func noteUsed(_ emoji: String) {
-        var r = BloopSettings.recentEmoji.filter { $0 != emoji }
-        r.insert(emoji, at: 0)
-        BloopSettings.recentEmoji = Array(r.prefix(32))
+        var usage = BloopSettings.emojiUsage
+        let now = Date().timeIntervalSince1970
+        let old = usage[emoji] ?? (count: 0, last: now)
+        usage[emoji] = (count: old.count + 1, last: now)
+        if usage.count > 150 {   // keep the store small: drop the least used
+            let keep = usage.sorted { $0.value.count > $1.value.count }.prefix(120)
+            usage = Dictionary(uniqueKeysWithValues: keep.map { ($0.key, $0.value) })
+        }
+        BloopSettings.emojiUsage = usage
     }
 }

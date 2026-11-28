@@ -38,7 +38,7 @@ struct BloopSettingsSections: View {
         Section {
             SettingToggle("Enable glide typing", key: K.swipe, default: true, onChange: onChange)
             SettingToggle("Show gesture trail", key: K.trail, default: true, onChange: onChange)
-            SettingToggle("Gesture delete", subtitle: "Slide left from ⌫ to delete words",
+            SettingToggle("Gesture delete", subtitle: "Slide left from the delete key to remove words",
                           key: K.gestureDelete, default: true, onChange: onChange)
             SettingToggle("Gesture cursor control", subtitle: "Slide on the space bar to move the cursor",
                           key: K.gestureCursor, default: true, onChange: onChange)
@@ -70,7 +70,7 @@ struct BloopSettingsSections: View {
         } header: {
             Text("Clipboard")
         } footer: {
-            Text("Bloop only reads what you've copied when you tap 📋 or Paste, and keeps it on this iPhone.")
+            Text("Bloop only reads what you've copied when you tap \(Image(systemName: "doc.on.clipboard")) or Paste, and keeps it on this iPhone.")
         }
 
         Section {

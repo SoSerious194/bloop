@@ -96,6 +96,7 @@ enum BloopSettings {
         static let learned = "learnedWords"
         static let bigrams = "learnedBigrams"
         static let recentEmoji = "recentEmoji"
+        static let emojiUsage = "emojiUsage"
         static let clipboard = "clipboardHistoryItems"
         static let clipboardHistory = "clipboardHistory"
         static let clipboardSeen = "clipboardSeenChangeCount"
@@ -189,6 +190,19 @@ enum BloopSettings {
     static var recentEmoji: [String] {
         get { defaults.stringArray(forKey: Key.recentEmoji) ?? [] }
         set { defaults.set(newValue, forKey: Key.recentEmoji) }
+    }
+    /// How often (and when last) each emoji was used: emoji → [count, unix time].
+    static var emojiUsage: [String: (count: Double, last: Double)] {
+        get {
+            if let raw = defaults.dictionary(forKey: Key.emojiUsage) as? [String: [Double]] {
+                return raw.compactMapValues { $0.count == 2 ? (count: $0[0], last: $0[1]) : nil }
+            }
+            // One-time migration from the old "recently used" list.
+            let now = Date().timeIntervalSince1970
+            return Dictionary(recentEmoji.enumerated().map { ($0.element, (count: 1.0, last: now - Double($0.offset))) },
+                              uniquingKeysWith: { a, _ in a })
+        }
+        set { defaults.set(newValue.mapValues { [$0.count, $0.last] }, forKey: Key.emojiUsage) }
     }
     /// 0 = default yellow, 1…5 = light → dark.
     static var emojiSkinTone: Int {

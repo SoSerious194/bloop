@@ -18,8 +18,9 @@ struct EmojiPanelView: View {
             guard let base = store.item(for: e) else { return nil }
             return EmojiItem(emoji: e, name: base.name, variants: [])
         }
-        let recentSection = EmojiCategory(id: EmojiStore.recentsID, name: "Recently used", icon: "clock", items: recents)
-        return (recents.isEmpty ? [] : [recentSection]) + store.categories
+        // Always first, so the picker opens on your most-used emoji (like the system keyboards).
+        let mostUsed = EmojiCategory(id: EmojiStore.recentsID, name: "Most used", icon: "clock", items: recents)
+        return [mostUsed] + store.categories
     }
 
     var body: some View {
@@ -47,17 +48,27 @@ struct EmojiPanelView: View {
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(model.theme.swiftUISecondary)
                                 .padding(.horizontal, 12)
-                                .padding(.top, 6)
-                            LazyVGrid(columns: columns, spacing: 0) {
-                                ForEach(section.items, id: \.emoji) { item in cell(item) }
+                                .padding(.top, 10)
+                            if section.items.isEmpty {
+                                Text("The emoji you use most will show up here.")
+                                    .font(.footnote)
+                                    .foregroundStyle(model.theme.swiftUISecondary)
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 14)
+                            } else {
+                                LazyVGrid(columns: columns, spacing: 0) {
+                                    ForEach(section.items, id: \.emoji) { item in cell(item) }
+                                }
+                                .padding(.horizontal, 4)
                             }
-                            .padding(.horizontal, 4)
                         }
                         .id(section.id)
                     }
                 }
                 .scrollTargetLayout()
             }
+            // iOS 26's soft scroll-edge blur looked like a shadow over the first heading.
+            .scrollEdgeEffectHidden(true, for: .top)
             .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.05) { ids in
                 if let first = ids.first { visibleSection = first }
             }
