@@ -66,8 +66,11 @@ enum GiphyService {
     private static func parse(_ d: [String: Any], sticker: Bool) -> GIFItem? {
         guard let id = d["id"] as? String, let images = d["images"] as? [String: Any] else { return nil }
         func rendition(_ name: String) -> [String: Any]? { images[name] as? [String: Any] }
-        // Smallest animated preview that still looks fine in a 2-column grid.
-        guard let preview = rendition("fixed_width_small") ?? rendition("fixed_width_downsampled") ?? rendition("fixed_width"),
+        func bytes(_ r: [String: Any]?) -> Int { Int(r?["size"] as? String ?? "") ?? .max }
+        // Smallest animated preview that still looks fine in a 2-column grid: the 6 fps
+        // "downsampled" rendition is usually far lighter than the full-frame-rate small one.
+        let candidates = ["fixed_width_downsampled", "fixed_width_small", "fixed_width"].compactMap(rendition)
+        guard let preview = candidates.min(by: { bytes($0) < bytes($1) }),
               let previewURL = preview["url"] as? String else { return nil }
         let share = rendition("downsized_medium") ?? rendition("downsized") ?? rendition("original")
         guard let shareURL = share?["url"] as? String else { return nil }

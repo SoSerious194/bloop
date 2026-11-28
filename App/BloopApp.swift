@@ -60,6 +60,30 @@ struct BloopApp: App {
             print("[selftest] beta summary ok=\(ok.joined(separator: ",")) bad=\(bad.joined(separator: ","))")
             return
         }
+        if ProcessInfo.processInfo.arguments.contains("-gifSelfTest") {
+            print("[selftest] giphy key set:", GiphyService.hasKey)
+            do {
+                let trending = try await GiphyService.trending(stickers: false)
+                print("[selftest] gif trending:", trending.count, trending.first?.title ?? "-")
+                let search = try await GiphyService.search("happy dance", stickers: false)
+                print("[selftest] gif search:", search.count, search.first?.title ?? "-")
+                let stickers = try await GiphyService.search("thumbs up", stickers: true)
+                print("[selftest] sticker search:", stickers.count)
+                var total = 0
+                for item in search { total += await GiphyService.previewData(item.previewURL)?.count ?? 0 }
+                print("[selftest] previews total:", total / 1024, "KB for", search.count)
+                if let first = search.first {
+                    let data = try await GiphyService.data(for: first)
+                    let header = String(decoding: data.prefix(6), as: UTF8.self)
+                    print("[selftest] gif download:", data.count, "bytes, header", header)
+                    let preview = await GiphyService.previewData(first.previewURL)
+                    print("[selftest] preview:", preview?.count ?? 0, "bytes", first.previewWidth, "x", first.previewHeight)
+                }
+            } catch {
+                print("[selftest] gif error:", error.localizedDescription)
+            }
+            return
+        }
         if ProcessInfo.processInfo.arguments.contains("-imageSearchSelfTest") {
             do {
                 let images = try await ImageSearch.search("golden retriever")
