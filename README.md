@@ -11,7 +11,7 @@ A Gboard-style keyboard with glide typing, Apple Intelligence answers, quick web
 
 ## Run it on your iPhone
 1. `brew install xcodegen` (already installed here), then `xcodegen generate` in this folder.
-2. Open `Tactile.xcodeproj` and set your **Team** on both targets (or set `DEVELOPMENT_TEAM` in `project.yml`). If Xcode complains, change the bundle IDs and the App Group `group.com.tactile.keyboard` to your own; the App Group is also in `Shared/Settings.swift`.
+2. Open `Tactile.xcodeproj` and set your **Team** on both targets (or set `DEVELOPMENT_TEAM` in `project.yml`). If Xcode complains, change the bundle IDs and the App Group `group.com.tactilekb2q.Tactile` to your own; the App Group is also in `Shared/Settings.swift`.
 3. Run the **Tactile** scheme on your iPhone.
 4. Go to Settings → General → Keyboard → Keyboards → Add New Keyboard → **Tactile**, then turn on **Allow Full Access**. iOS only lets a keyboard use haptics and the network with Full Access.
 

@@ -1,13 +1,13 @@
 name: Tactile
 options:
-  bundleIdPrefix: com.tactile
+  bundleIdPrefix: com.tactilekb2q
   deploymentTarget:
     iOS: "26.0"
   createIntermediateGroups: true
 settings:
   base:
     SWIFT_VERSION: "6.0"
-    DEVELOPMENT_TEAM: ""        # ← set your Apple Developer Team ID to run on a device
+    DEVELOPMENT_TEAM: 2QLDFNF25N  # change to your own Team ID if you fork this
     CODE_SIGN_STYLE: Automatic
     SWIFT_STRICT_CONCURRENCY: minimal
 targets:
@@ -19,7 +19,7 @@ targets:
       - Shared
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.tactile.keyboard
+        PRODUCT_BUNDLE_IDENTIFIER: com.tactilekb2q.Tactile
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Tactile
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
@@ -41,7 +41,7 @@ targets:
         buildPhase: resources
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.tactile.keyboard.ext
+        PRODUCT_BUNDLE_IDENTIFIER: com.tactilekb2q.Tactile.Keyboard
         INFOPLIST_FILE: Keyboard/Info.plist
         TARGETED_DEVICE_FAMILY: "1"
         CODE_SIGN_ENTITLEMENTS: Keyboard/Keyboard.entitlements

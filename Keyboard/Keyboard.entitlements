@@ -4,7 +4,7 @@
 <dict>
 	<key>com.apple.security.application-groups</key>
 	<array>
-		<string>group.com.tactile.keyboard</string>
+		<string>group.com.tactilekb2q.Tactile</string>
 	</array>
 </dict>
 </plist>

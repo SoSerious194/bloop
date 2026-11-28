@@ -33,7 +33,7 @@ enum AIModelChoice: String, CaseIterable, Identifiable, Sendable {
 
 /// Settings shared between the app and the keyboard through the App Group.
 enum TactileSettings {
-    static let appGroup = "group.com.tactile.keyboard"
+    static let appGroup = "group.com.tactilekb2q.Tactile"
     nonisolated(unsafe) static let defaults: UserDefaults = UserDefaults(suiteName: appGroup) ?? .standard
 
     private enum Key {
