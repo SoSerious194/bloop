@@ -1,0 +1,30 @@
+# Tactile Keyboard
+
+A Gboard-style keyboard with glide typing, Apple Intelligence answers, quick web search and strong haptics. Key sounds are always off.
+
+## Features
+- **Glide typing**: swipe across letters. The decoder matches the finger path to every candidate word's ideal path, weighted by word frequency from a bundled 70k-word lexicon. Alternates show in the suggestion bar, and one backspace deletes a whole swiped word.
+- **Typing**: suggestions, autocorrect (backspace right after undoes it and learns the word), auto-caps, double-space for ".", long-press for accents and numbers, multi-finger rollover, drag the space bar to move the cursor, and hold backspace to delete characters and then whole words.
+- **✨ Ask AI**: type a question into the keyboard's own field. Apple's on-device Foundation Model answers in a second or two. You can then Insert it or Copy it. Quick actions (Fix grammar, Rewrite, Shorter, Formal, Friendly, Add emoji) work on what you've already typed and can replace it in place.
+- **🔍 Search**: free results from Wikipedia and DuckDuckGo Instant Answers, or full web results with an optional Brave Search API key. Apple Intelligence adds a short overview. You can insert or copy links.
+- **Haptics**: a crisp tick on touch-down for every key, a heavier tick for modifier keys, a light texture while swiping, detents on the cursor and backspace repeat, and a pulse on long-press. Five strength levels are in the app.
+
+## Run it on your iPhone
+1. `brew install xcodegen` (already installed here), then `xcodegen generate` in this folder.
+2. Open `Tactile.xcodeproj` and set your **Team** on both targets (or set `DEVELOPMENT_TEAM` in `project.yml`). If Xcode complains, change the bundle IDs and the App Group `group.com.tactile.keyboard` to your own; the App Group is also in `Shared/Settings.swift`.
+3. Run the **Tactile** scheme on your iPhone.
+4. Go to Settings → General → Keyboard → Keyboards → Add New Keyboard → **Tactile**, then turn on **Allow Full Access**. iOS only lets a keyboard use haptics and the network with Full Access.
+
+Requirements: iOS 26+. AI needs an Apple Intelligence iPhone (15 Pro or newer) with Apple Intelligence turned on.
+
+## Notes and limits
+- "Siri" itself can't be called by third-party apps. What you get is the same Apple Intelligence model, through the Foundation Models framework. It's free and runs on-device.
+- The **Private Cloud** option (iOS 27, larger model, free with a quota) needs Apple's managed PCC entitlement on your developer account. Without it, Tactile falls back to on-device.
+- Keyboards can't open Safari (Xcode requires extension-safe APIs), so link buttons copy or insert the URL instead.
+
+## Layout
+- `Keyboard/`: the extension (`KeyboardViewController`, `KeyboardView` for touch and rendering, `SwipeDecoder`, `Lexicon`, `Haptics`, `Suggestions`, and the AI/search panel).
+- `Shared/`: settings (App Group), `AIService` (Foundation Models), `WebSearch`.
+- `App/`: setup guide, settings, haptics tester, AI test screen.
+- `Tools/gen_lexicon.swift` rebuilds `Resources/lexicon.txt` from macOS's spell-checker frequencies. `Tools/SwipeBench` is an offline glide-typing accuracy benchmark:
+  `swiftc -O -o /tmp/bench Shared/Settings.swift Keyboard/Lexicon.swift Keyboard/SwipeDecoder.swift Tools/SwipeBench/main.swift && /tmp/bench 0.25`

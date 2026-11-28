@@ -1,0 +1,579 @@
+import SwiftUI
+import UIKit
+
+final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate {
+    private let keyboard = KeyboardView()
+    private let model = AssistantModel()
+    private var topBar: UIHostingController<TopBarView>!
+    private var panel: UIHostingController<AssistantPanelView>!
+    private var heightConstraint: NSLayoutConstraint!
+    private var topBarHeight: NSLayoutConstraint!
+    private let engine = SuggestionEngine()
+
+    // Typing state
+    private var shift: ShiftState = .on
+    private var page: KeyPage = .letters
+    /// After a swiped word, the next word (tapped or swiped) gets a leading space.
+    private var pendingAutoSpace = false
+    /// A space we added after a suggestion; typed punctuation replaces it ("word ." → "word.").
+    private var autoSpaceInserted = false
+    private var lastSpaceTime: CFTimeInterval = 0
+    /// Backspace right after an autocorrection restores what you typed.
+    private var lastCorrection: (original: String, corrected: String, trailing: String)?
+    /// The last swiped word and its alternatives, so a suggestion tap can swap it.
+    private var lastSwipe: (word: String, alternatives: [String])?
+    private var aiTask: Task<Void, Never>?
+
+    private var isComposing: Bool { if case .composing = model.mode { true } else { false } }
+    private var isShowing: Bool { if case .showing = model.mode { true } else { false } }
+
+    // MARK: Lifecycle
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        DispatchQueue.global(qos: .userInitiated).async { Lexicon.shared.loadIfNeeded() }
+
+        keyboard.delegate = self
+        keyboard.translatesAutoresizingMaskIntoConstraints = false
+
+        topBar = UIHostingController(rootView: TopBarView(model: model))
+        panel = UIHostingController(rootView: AssistantPanelView(model: model))
+        for host in [topBar!, panel!] as [UIViewController] {
+            addChild(host)
+            host.view.translatesAutoresizingMaskIntoConstraints = false
+            host.view.backgroundColor = .clear
+            (host as? UIHostingController<TopBarView>)?.safeAreaRegions = []
+            (host as? UIHostingController<AssistantPanelView>)?.safeAreaRegions = []
+            view.addSubview(host.view)
+            host.didMove(toParent: self)
+        }
+        // Keys sit above the top bar so key popups can overlap it.
+        view.addSubview(keyboard)
+        panel.view.isHidden = true
+
+        topBarHeight = topBar.view.heightAnchor.constraint(equalToConstant: 46)
+        heightConstraint = view.heightAnchor.constraint(equalToConstant: 46 + keyboard.preferredHeight)
+        heightConstraint.priority = .init(999)
+        NSLayoutConstraint.activate([
+            topBar.view.topAnchor.constraint(equalTo: view.topAnchor),
+            topBar.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            topBar.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            topBarHeight,
+            keyboard.topAnchor.constraint(equalTo: topBar.view.bottomAnchor),
+            keyboard.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            keyboard.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            keyboard.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            panel.view.topAnchor.constraint(equalTo: topBar.view.bottomAnchor),
+            panel.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            panel.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            panel.view.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            heightConstraint,
+        ])
+        wireModel()
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        Haptics.shared.configure(for: view)
+        keyboard.swipeEnabled = TactileSettings.swipeTyping
+        keyboard.popupsEnabled = TactileSettings.keyPopups
+        model.hasFullAccess = hasFullAccess
+        refreshAppearance()
+        refreshAfterEdit()
+        updateLayout()
+    }
+
+    override func traitCollectionDidChange(_ previous: UITraitCollection?) {
+        super.traitCollectionDidChange(previous)
+        refreshAppearance()
+        updateLayout()
+    }
+
+    override func textDidChange(_ textInput: UITextInput?) {
+        super.textDidChange(textInput)
+        refreshAppearance()
+        if !isComposing && !isShowing && lastSwipe == nil { refreshAfterEdit() }
+    }
+
+    // MARK: Text target (host field, or our own query field while composing)
+
+    private var proxy: UITextDocumentProxy { textDocumentProxy }
+
+    private var contextBefore: String {
+        isComposing ? model.query : (proxy.documentContextBeforeInput ?? "")
+    }
+
+    private func insert(_ s: String) {
+        if isComposing { model.query += s } else { proxy.insertText(s) }
+    }
+
+    private func deleteBackward(_ n: Int = 1) {
+        guard n > 0 else { return }
+        if isComposing {
+            model.query.removeLast(min(n, model.query.count))
+        } else {
+            for _ in 0..<n { proxy.deleteBackward() }
+        }
+    }
+
+    private func currentWord() -> String {
+        String(contextBefore.reversed().prefix { $0.isLetter || $0 == "'" || $0 == "’" }.reversed())
+    }
+
+    private func insertLeadingSpaceIfNeeded() {
+        guard let last = contextBefore.last else { return }
+        if !last.isWhitespace && !"([{\"“‘/@#-_".contains(last) { insert(" ") }
+    }
+
+    // MARK: KeyboardViewDelegate
+
+    func keyboardView(_ view: KeyboardView, didTrigger action: KeyAction) {
+        switch action {
+        case .char(let c): typeChar(c)
+        case .space: typeSpace()
+        case .backspace: backspace()
+        case .ret: typeReturn()
+        case .shift:
+            shift = shift == .off ? .on : .off
+            keyboard.shift = shift
+        case .page(let p):
+            page = p
+            keyboard.page = p
+        case .globe:
+            advanceToNextInputMode()
+        }
+    }
+
+    func keyboardViewDidDoubleTapShift(_ view: KeyboardView) {
+        shift = .locked
+        keyboard.shift = shift
+    }
+
+    func keyboardViewDeleteWord(_ view: KeyboardView) {
+        let ctx = contextBefore
+        guard !ctx.isEmpty else { return }
+        let trailingSpaces = ctx.reversed().prefix { $0.isWhitespace }.count
+        let rest = ctx.dropLast(trailingSpaces)
+        let word = rest.reversed().prefix { !$0.isWhitespace }.count
+        deleteBackward(max(1, trailingSpaces + word))
+        resetTransientState()
+        refreshAfterEdit()
+    }
+
+    func keyboardView(_ view: KeyboardView, moveCursorBy offset: Int) {
+        guard !isComposing else { return }
+        proxy.adjustTextPosition(byCharacterOffset: offset)
+        resetTransientState()
+        // The context updates a beat after the move.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in self?.refreshAfterEdit() }
+    }
+
+    func keyboardView(_ view: KeyboardView, didSwipe path: [CGPoint]) {
+        guard page == .letters, Lexicon.shared.isLoaded else { return }
+        let decoder = SwipeDecoder(keyCenters: keyboard.letterCenters, keyWidth: keyboard.letterKeyWidth)
+        let words = decoder.decode(path, lexicon: .shared, limit: 4).map(applyShiftCase)
+        guard let best = words.first else {
+            Haptics.shared.failure()
+            return
+        }
+        lastCorrection = nil
+        insertLeadingSpaceIfNeeded()
+        insert(best)
+        lastSwipe = (best, words)
+        pendingAutoSpace = true
+        autoSpaceInserted = false
+        showSwipeSuggestions(primary: best, all: words)
+        updateShift(afterEdit: true)
+        model.fieldHasText = true
+    }
+
+    // MARK: Typing
+
+    private func typeChar(_ c: String) {
+        guard let ch = c.first else { return }
+        let isWordChar = ch.isLetter || ch.isNumber
+        let sentencePunct = ".,!?;:".contains(ch)
+        if isWordChar, pendingAutoSpace { insertLeadingSpaceIfNeeded() }
+        if sentencePunct, autoSpaceInserted, contextBefore.hasSuffix(" ") { deleteBackward() }
+        pendingAutoSpace = false
+        autoSpaceInserted = false
+        lastSwipe = nil
+        lastCorrection = nil
+
+        if sentencePunct || "\"')]}".contains(ch) {
+            commitWord(trailing: c)
+        } else {
+            insert(c)
+        }
+        if page != .letters, c == "'" { setPage(.letters) }
+        refreshAfterEdit()
+    }
+
+    private func typeSpace() {
+        let now = CACurrentMediaTime()
+        defer { if page != .letters { setPage(.letters) } }
+        // Double-space → ". "
+        if TactileSettings.doubleSpacePeriod, now - lastSpaceTime < 0.45,
+           contextBefore.hasSuffix(" "), let prev = contextBefore.dropLast().last, prev.isLetter || prev.isNumber {
+            deleteBackward()
+            insert(". ")
+            lastSpaceTime = 0
+            resetTransientState()
+            refreshAfterEdit()
+            return
+        }
+        lastSpaceTime = now
+        if autoSpaceInserted {
+            // A suggestion already added the space.
+            autoSpaceInserted = false
+        } else if pendingAutoSpace {
+            insert(" ")
+        } else {
+            commitWord(trailing: " ")
+        }
+        pendingAutoSpace = false
+        lastSwipe = nil
+        refreshAfterEdit()
+    }
+
+    /// Ends the current word with `trailing`, autocorrecting it if needed.
+    private func commitWord(trailing: String) {
+        let word = currentWord()
+        if TactileSettings.autocorrect, !word.isEmpty, let fix = engine.autocorrection(for: word), fix != word {
+            deleteBackward(word.count)
+            insert(fix + trailing)
+            lastCorrection = (word, fix, trailing)
+        } else {
+            insert(trailing)
+            lastCorrection = nil
+        }
+    }
+
+    private func backspace() {
+        if let c = lastCorrection, contextBefore.hasSuffix(c.corrected + c.trailing) {
+            deleteBackward(c.corrected.count + c.trailing.count)
+            insert(c.original)
+            Lexicon.shared.learn(c.original)      // don't "fix" this word again
+            lastCorrection = nil
+            refreshAfterEdit()
+            return
+        }
+        if let s = lastSwipe, contextBefore.hasSuffix(s.word) {
+            deleteBackward(s.word.count)          // one backspace removes a whole swiped word
+        } else if isComposing {
+            deleteBackward()
+        } else if let sel = proxy.selectedText, !sel.isEmpty {
+            proxy.deleteBackward()
+        } else {
+            proxy.deleteBackward()
+        }
+        resetTransientState()
+        refreshAfterEdit()
+    }
+
+    private func typeReturn() {
+        if isComposing {
+            submit()
+            return
+        }
+        resetTransientState()
+        commitWord(trailing: "\n")
+        refreshAfterEdit()
+    }
+
+    private func resetTransientState() {
+        pendingAutoSpace = false
+        autoSpaceInserted = false
+        lastSwipe = nil
+        lastCorrection = nil
+    }
+
+    private func setPage(_ p: KeyPage) {
+        page = p
+        keyboard.page = p
+    }
+
+    private func applyShiftCase(_ w: String) -> String {
+        switch shift {
+        case .locked: w.uppercased()
+        case .on: w.prefix(1).uppercased() + w.dropFirst()
+        case .off: w
+        }
+    }
+
+    // MARK: Suggestions
+
+    private func pick(_ s: Suggestion) {
+        Haptics.shared.key()
+        if let swipe = lastSwipe, contextBefore.hasSuffix(swipe.word) {
+            deleteBackward(swipe.word.count)
+            insert(s.text)
+            lastSwipe = (s.text, swipe.alternatives)
+            pendingAutoSpace = true
+            showSwipeSuggestions(primary: s.text, all: swipe.alternatives)
+            return
+        }
+        let word = currentWord()
+        deleteBackward(word.count)
+        insert(s.text + " ")
+        if s.isLiteral { Lexicon.shared.learn(s.text) }
+        autoSpaceInserted = true
+        pendingAutoSpace = false
+        lastCorrection = nil
+        refreshAfterEdit()
+    }
+
+    private func showSwipeSuggestions(primary: String, all: [String]) {
+        let others = all.filter { $0 != primary }
+        var list: [Suggestion] = []
+        if let a = others.first { list.append(Suggestion(text: a)) }
+        list.append(Suggestion(text: primary, isPrimary: true))
+        if others.count > 1 { list.append(Suggestion(text: others[1])) }
+        model.suggestions = list
+    }
+
+    private func refreshAfterEdit() {
+        if lastSwipe == nil { model.suggestions = engine.suggestions(for: currentWord()) }
+        if !isComposing {
+            model.fieldHasText = !(proxy.documentContextBeforeInput ?? "").isEmpty
+                || !(proxy.selectedText ?? "").isEmpty
+                || !(proxy.documentContextAfterInput ?? "").isEmpty
+        }
+        updateShift(afterEdit: true)
+    }
+
+    private func updateShift(afterEdit: Bool) {
+        guard shift != .locked else { return }
+        shift = shouldAutoCapitalize() ? .on : .off
+        keyboard.shift = shift
+    }
+
+    private func shouldAutoCapitalize() -> Bool {
+        guard TactileSettings.autoCapitalize else { return false }
+        let ctx = contextBefore
+        if !isComposing {
+            switch proxy.autocapitalizationType ?? .sentences {
+            case .none: return false
+            case .allCharacters: return true
+            case .words: return ctx.isEmpty || ctx.last!.isWhitespace
+            default: break
+            }
+        }
+        if ctx.isEmpty { return true }
+        guard let last = ctx.last, last.isWhitespace else { return false }
+        if last.isNewline { return true }
+        let trimmed = ctx.trimmingCharacters(in: .whitespaces)
+        guard let end = trimmed.last else { return true }
+        return ".!?\n".contains(end)
+    }
+
+    // MARK: Appearance & layout
+
+    private func refreshAppearance() {
+        let dark = proxy.keyboardAppearance == .dark || traitCollection.userInterfaceStyle == .dark
+        let theme: KeyboardTheme = dark ? .dark : .light
+        if keyboard.theme.isDark != theme.isDark || model.theme.isDark != theme.isDark {
+            keyboard.theme = theme
+            model.theme = theme
+        }
+        view.backgroundColor = theme.background
+        keyboard.needsGlobe = needsInputModeSwitchKey
+        if let kind = model.kind, isComposing {
+            keyboard.returnLabel = kind == .ask ? "Ask" : "Search"
+            keyboard.returnIsPrimary = true
+        } else {
+            let (label, primary) = returnKeyStyle(proxy.returnKeyType ?? .default)
+            keyboard.returnLabel = label
+            keyboard.returnIsPrimary = primary
+        }
+    }
+
+    private func returnKeyStyle(_ t: UIReturnKeyType) -> (String?, Bool) {
+        switch t {
+        case .go: ("go", true)
+        case .google, .yahoo, .search: ("search", true)
+        case .join: ("join", true)
+        case .next: ("next", false)
+        case .route: ("route", true)
+        case .send: ("send", true)
+        case .done: ("done", true)
+        case .continue: ("continue", true)
+        default: (nil, false)
+        }
+    }
+
+    private func updateLayout() {
+        let landscape = traitCollection.verticalSizeClass == .compact
+        keyboard.rowHeight = landscape ? 40 : 54
+        let chips: CGFloat = (model.mode == .composing(.ask) && model.fieldHasText) ? 38 : 0
+        topBarHeight.constant = 46 + chips
+        heightConstraint.constant = 46 + chips + keyboard.preferredHeight
+        panel.view.isHidden = !isShowing
+        keyboard.isHidden = isShowing
+        keyboard.setNeedsLayout()
+    }
+
+    // MARK: Assistant
+
+    private func wireModel() {
+        model.onSuggestion = { [weak self] in self?.pick($0) }
+        model.onOpen = { [weak self] in self?.openAssistant($0) }
+        model.onClose = { [weak self] in self?.closeAssistant() }
+        model.onSubmit = { [weak self] in self?.submit() }
+        model.onEditQuery = { [weak self] in
+            guard let self, let kind = model.kind else { return }
+            model.mode = .composing(kind)
+            refreshAppearance()
+            updateLayout()
+        }
+        model.onQuickAction = { [weak self] in self?.runQuickAction($0) }
+        model.onInsert = { [weak self] in self?.insertAnswer($0, replacing: false) }
+        model.onReplace = { [weak self] in self?.insertAnswer($0, replacing: true) }
+        model.onCopy = { [weak self] text in
+            guard let self else { return }
+            if hasFullAccess {
+                UIPasteboard.general.string = text
+                Haptics.shared.success()
+                model.flash("Copied")
+            } else {
+                model.flash("Turn on Full Access to copy")
+            }
+        }
+        model.onOpenURL = { [weak self] in self?.open($0) }
+    }
+
+    private func openAssistant(_ kind: AssistantKind) {
+        Haptics.shared.modifier()
+        aiTask?.cancel()
+        model.resetAnswer()
+        model.query = ""
+        model.mode = .composing(kind)
+        model.aiUnavailableReason = AIService.onDeviceUnavailableReason
+        resetTransientState()
+        setPage(.letters)
+        refreshAppearance()
+        refreshAfterEdit()
+        updateLayout()
+        AIService.prewarm()
+    }
+
+    private func closeAssistant() {
+        Haptics.shared.modifier()
+        aiTask?.cancel()
+        model.mode = .typing
+        model.query = ""
+        model.resetAnswer()
+        refreshAppearance()
+        refreshAfterEdit()
+        updateLayout()
+    }
+
+    private func submit() {
+        let q = model.query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let kind = model.kind, !q.isEmpty else { return }
+        Haptics.shared.modifier()
+        model.resetAnswer()
+        model.mode = .showing(kind)
+        resetTransientState()
+        refreshAppearance()
+        updateLayout()
+        switch kind {
+        case .ask: stream(.ask(q))
+        case .search: search(q)
+        }
+    }
+
+    private func runQuickAction(_ action: QuickAction) {
+        let selected = proxy.selectedText ?? ""
+        let text = selected.isEmpty ? (proxy.documentContextBeforeInput ?? "") : selected
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        Haptics.shared.modifier()
+        model.resetAnswer()
+        model.query = action.title
+        model.transformedText = selected.isEmpty ? text : ""
+        model.mode = .showing(.ask)
+        refreshAppearance()
+        updateLayout()
+        stream(.transform(instruction: action.instruction, text: text))
+    }
+
+    private func stream(_ task: AITask) {
+        aiTask?.cancel()
+        model.isWorking = true
+        aiTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                for try await partial in AIService.stream(task) {
+                    self.model.answer = partial
+                }
+                self.model.isWorking = false
+                Haptics.shared.success()
+            } catch is CancellationError {
+            } catch {
+                self.model.isWorking = false
+                self.model.error = error.localizedDescription
+            }
+        }
+    }
+
+    private func search(_ q: String) {
+        aiTask?.cancel()
+        guard hasFullAccess else {
+            model.error = WebSearchError.noFullAccess.localizedDescription
+            return
+        }
+        model.isWorking = true
+        aiTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                let results = try await WebSearch.search(q)
+                guard !Task.isCancelled else { return }
+                self.model.results = results
+                self.model.isWorking = false
+                Haptics.shared.success()
+                guard AIService.onDeviceUnavailableReason == nil || TactileSettings.aiModel == .privateCloud else { return }
+                self.model.isSummarizing = true
+                for try await partial in AIService.stream(.summarize(query: q, sources: results)) {
+                    self.model.summary = partial
+                }
+                self.model.isSummarizing = false
+            } catch is CancellationError {
+            } catch {
+                self.model.isWorking = false
+                self.model.isSummarizing = false
+                if self.model.results.isEmpty { self.model.error = error.localizedDescription }
+            }
+        }
+    }
+
+    private func insertAnswer(_ text: String, replacing: Bool) {
+        let original = model.transformedText
+        aiTask?.cancel()
+        model.mode = .typing
+        model.query = ""
+        model.resetAnswer()
+        if replacing, let original, !original.isEmpty {
+            for _ in 0..<original.count { proxy.deleteBackward() }
+        } else if !replacing {
+            let before = proxy.documentContextBeforeInput ?? ""
+            if let last = before.last, !last.isWhitespace { proxy.insertText(" ") }
+        }
+        // With a selection, insertText replaces it.
+        proxy.insertText(text)
+        Haptics.shared.success()
+        refreshAppearance()
+        refreshAfterEdit()
+        updateLayout()
+    }
+
+    /// Keyboards can't open Safari (extension-safe APIs only), so links are copied instead.
+    private func open(_ url: URL) {
+        guard hasFullAccess else {
+            model.flash("Turn on Full Access to copy links")
+            return
+        }
+        UIPasteboard.general.string = url.absoluteString
+        Haptics.shared.success()
+        model.flash("Link copied, paste it in Safari")
+    }
+}

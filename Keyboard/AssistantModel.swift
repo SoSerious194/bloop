@@ -1,0 +1,98 @@
+import Foundation
+import Observation
+
+enum AssistantKind: Equatable { case ask, search }
+
+/// A one-tap action on the text already in the field.
+struct QuickAction: Identifiable, Hashable {
+    let id: String
+    let title: String
+    let icon: String
+    let instruction: String
+
+    static let all: [QuickAction] = [
+        .init(id: "fix", title: "Fix grammar", icon: "checkmark.seal",
+              instruction: "Fix the spelling, grammar and punctuation of this text. Keep the meaning and tone."),
+        .init(id: "rewrite", title: "Rewrite", icon: "arrow.triangle.2.circlepath",
+              instruction: "Rewrite this text so it reads more clearly and naturally."),
+        .init(id: "shorter", title: "Shorter", icon: "arrow.down.right.and.arrow.up.left",
+              instruction: "Make this text much shorter while keeping the key point."),
+        .init(id: "formal", title: "Formal", icon: "briefcase",
+              instruction: "Rewrite this text in a polite, professional tone."),
+        .init(id: "friendly", title: "Friendly", icon: "face.smiling",
+              instruction: "Rewrite this text in a warm, friendly, casual tone."),
+        .init(id: "emoji", title: "Add emoji", icon: "sparkles",
+              instruction: "Add a few fitting emoji to this text without changing the words."),
+    ]
+}
+
+/// State shared by the keyboard controller and its SwiftUI top bar / panel.
+@MainActor
+@Observable
+final class AssistantModel {
+    enum Mode: Equatable {
+        case typing
+        /// Typing a question/search into the keyboard's own field.
+        case composing(AssistantKind)
+        /// Showing an answer / results in place of the keys.
+        case showing(AssistantKind)
+    }
+
+    var mode: Mode = .typing
+    var query = ""
+    var suggestions: [Suggestion] = []
+
+    // Answer state
+    var answer = ""
+    var isWorking = false
+    var error: String?
+    var results: [SearchResult] = []
+    var summary = ""
+    var isSummarizing = false
+    /// Set when the answer came from a quick action on the field's text (so "Replace" makes sense).
+    var transformedText: String?
+
+    var fieldHasText = false
+    var hasFullAccess = true
+    var aiUnavailableReason: String?
+    var theme: KeyboardTheme = .light
+    /// Short confirmation toast ("Copied").
+    var flashMessage: String?
+
+    func flash(_ text: String) {
+        flashMessage = text
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1.6))
+            if self.flashMessage == text { self.flashMessage = nil }
+        }
+    }
+
+    // Callbacks wired by the controller.
+    var onSuggestion: (Suggestion) -> Void = { _ in }
+    var onOpen: (AssistantKind) -> Void = { _ in }
+    var onClose: () -> Void = {}
+    var onSubmit: () -> Void = {}
+    var onEditQuery: () -> Void = {}
+    var onQuickAction: (QuickAction) -> Void = { _ in }
+    var onInsert: (String) -> Void = { _ in }
+    var onReplace: (String) -> Void = { _ in }
+    var onCopy: (String) -> Void = { _ in }
+    var onOpenURL: (URL) -> Void = { _ in }
+
+    var kind: AssistantKind? {
+        switch mode {
+        case .typing: nil
+        case .composing(let k), .showing(let k): k
+        }
+    }
+
+    func resetAnswer() {
+        answer = ""
+        error = nil
+        results = []
+        summary = ""
+        isWorking = false
+        isSummarizing = false
+        transformedText = nil
+    }
+}

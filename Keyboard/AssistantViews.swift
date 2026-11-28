@@ -1,0 +1,340 @@
+import SwiftUI
+
+// MARK: - Top bar (suggestions ⟷ AI / search field)
+
+struct TopBarView: View {
+    @Bindable var model: AssistantModel
+
+    var body: some View {
+        let t = model.theme
+        VStack(spacing: 0) {
+            Group {
+                switch model.mode {
+                case .typing: suggestionRow
+                case .composing(let k), .showing(let k): fieldRow(k)
+                }
+            }
+            .frame(height: 46)
+            if case .composing(.ask) = model.mode, model.fieldHasText {
+                chipsRow.frame(height: 38)
+            }
+        }
+        .foregroundStyle(t.swiftUIText)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(t.swiftUIBackground)
+    }
+
+    private var suggestionRow: some View {
+        HStack(spacing: 0) {
+            toolButton("sparkles", label: "Ask AI") { model.onOpen(.ask) }
+            if model.suggestions.isEmpty {
+                Spacer()
+                Text("Ask AI  ·  Search the web")
+                    .font(.footnote)
+                    .foregroundStyle(model.theme.swiftUISecondary)
+                Spacer()
+            } else {
+                ForEach(Array(model.suggestions.enumerated()), id: \.element.id) { i, s in
+                    if i > 0 { divider }
+                    Button { model.onSuggestion(s) } label: {
+                        Text(s.isLiteral ? "“\(s.text)”" : s.text)
+                            .font(.system(size: 17, weight: s.isPrimary ? .semibold : .regular))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            toolButton("magnifyingglass", label: "Search") { model.onOpen(.search) }
+        }
+        .padding(.horizontal, 4)
+    }
+
+    private var divider: some View {
+        Rectangle().fill(model.theme.swiftUISecondary.opacity(0.35)).frame(width: 1, height: 22)
+    }
+
+    private func toolButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(model.theme.swiftUIAccent)
+                .frame(width: 44, height: 40)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+
+    private func fieldRow(_ kind: AssistantKind) -> some View {
+        let composing = { if case .composing = model.mode { return true } else { return false } }()
+        return HStack(spacing: 6) {
+            Button { model.onClose() } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 15, weight: .semibold))
+                    .frame(width: 36, height: 36)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Close")
+
+            Button { model.onEditQuery() } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: kind == .ask ? "sparkles" : "magnifyingglass")
+                        .foregroundStyle(model.theme.swiftUIAccent)
+                    if model.query.isEmpty {
+                        Text(kind == .ask ? "Ask anything…" : "Search the web…")
+                            .foregroundStyle(model.theme.swiftUISecondary)
+                        if composing { Caret(color: model.theme.swiftUIAccent) }
+                    } else {
+                        // Show the end of long queries, like a real text field.
+                        Text(model.query)
+                            .lineLimit(1)
+                            .truncationMode(.head)
+                        if composing { Caret(color: model.theme.swiftUIAccent) }
+                    }
+                    Spacer(minLength: 0)
+                }
+                .font(.system(size: 16))
+                .padding(.horizontal, 12)
+                .frame(height: 36)
+                .background(Capsule().fill(model.theme.swiftUIKey))
+            }
+            .buttonStyle(.plain)
+
+            Button { composing ? model.onSubmit() : model.onEditQuery() } label: {
+                Image(systemName: composing ? "arrow.up.circle.fill" : "keyboard")
+                    .font(.system(size: composing ? 28 : 18, weight: .semibold))
+                    .foregroundStyle(composing && model.query.isEmpty ? model.theme.swiftUISecondary : model.theme.swiftUIAccent)
+                    .frame(width: 38, height: 38)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(composing && model.query.isEmpty)
+            .accessibilityLabel(composing ? "Submit" : "Edit")
+        }
+        .padding(.horizontal, 6)
+    }
+
+    private var chipsRow: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(QuickAction.all) { a in
+                    Button { model.onQuickAction(a) } label: {
+                        Label(a.title, systemImage: a.icon)
+                            .font(.system(size: 13, weight: .medium))
+                            .padding(.horizontal, 10)
+                            .frame(height: 30)
+                            .background(Capsule().fill(model.theme.swiftUIKey))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 10)
+        }
+    }
+}
+
+private struct Caret: View {
+    let color: Color
+    @State private var on = true
+    var body: some View {
+        Rectangle()
+            .fill(color)
+            .frame(width: 2, height: 20)
+            .opacity(on ? 1 : 0)
+            .onAppear {
+                withAnimation(.easeInOut(duration: 0.5).repeatForever()) { on = false }
+            }
+    }
+}
+
+// MARK: - Results panel (replaces the keys)
+
+struct AssistantPanelView: View {
+    @Bindable var model: AssistantModel
+
+    var body: some View {
+        let t = model.theme
+        VStack(spacing: 0) {
+            if !model.hasFullAccess && model.kind == .search {
+                notice("Web search needs Full Access: Settings → General → Keyboard → Keyboards → Tactile → Allow Full Access.")
+            }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    if model.kind == .search { searchContent } else { askContent }
+                }
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if model.kind == .ask, !model.answer.isEmpty, !model.isWorking {
+                actionBar(for: model.answer)
+            }
+        }
+        .foregroundStyle(t.swiftUIText)
+        .background(t.swiftUIBackground)
+        .overlay(alignment: .bottom) {
+            if let msg = model.flashMessage {
+                Text(msg)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 14).padding(.vertical, 8)
+                    .background(Capsule().fill(Color.black.opacity(0.8)))
+                    .padding(.bottom, 60)
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.2), value: model.flashMessage)
+    }
+
+    // Ask
+
+    @ViewBuilder private var askContent: some View {
+        if let error = model.error {
+            errorView(error)
+        } else if model.answer.isEmpty {
+            thinking("Thinking…")
+        } else {
+            Text(model.answer)
+                .font(.system(size: 17))
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if model.isWorking { ProgressView().controlSize(.small) }
+        }
+    }
+
+    private func actionBar(for text: String) -> some View {
+        HStack(spacing: 10) {
+            if model.transformedText != nil {
+                pill("Replace", "arrow.uturn.backward", primary: true) { model.onReplace(text) }
+                pill("Insert", "text.insert") { model.onInsert(text) }
+            } else {
+                pill("Insert", "text.insert", primary: true) { model.onInsert(text) }
+            }
+            pill("Copy", "doc.on.doc") { model.onCopy(text) }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+    }
+
+    // Search
+
+    @ViewBuilder private var searchContent: some View {
+        if let error = model.error, model.results.isEmpty {
+            errorView(error)
+        } else if model.results.isEmpty {
+            thinking("Searching…")
+        } else {
+            summaryCard
+            ForEach(model.results) { r in resultRow(r) }
+            if let url = WebSearch.browserURL(for: model.query) {
+                Button { model.onOpenURL(url) } label: {
+                    Label("Copy link to full results", systemImage: "link")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(model.theme.swiftUIAccent)
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 4)
+            }
+        }
+    }
+
+    private var summaryCard: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label("AI overview", systemImage: "sparkles")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(model.theme.swiftUIAccent)
+            if model.summary.isEmpty {
+                if model.isSummarizing {
+                    ProgressView().controlSize(.small)
+                } else if let reason = model.aiUnavailableReason {
+                    Text(reason).font(.footnote).foregroundStyle(model.theme.swiftUISecondary)
+                }
+            } else {
+                Text(model.summary).font(.system(size: 15))
+                if !model.isSummarizing {
+                    HStack(spacing: 10) {
+                        pill("Insert", "text.insert", small: true) { model.onInsert(model.summary) }
+                        pill("Copy", "doc.on.doc", small: true) { model.onCopy(model.summary) }
+                    }
+                }
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(model.theme.swiftUIKey))
+    }
+
+    private func resultRow(_ r: SearchResult) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Button {
+                if let u = URL(string: r.url) { model.onOpenURL(u) }
+            } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(r.source).font(.caption2).foregroundStyle(model.theme.swiftUISecondary)
+                    Text(r.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                    Text(r.snippet).font(.footnote).foregroundStyle(model.theme.swiftUISecondary).lineLimit(2)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            Button { model.onInsert(r.url) } label: {
+                Image(systemName: "link.badge.plus")
+                    .font(.system(size: 16))
+                    .foregroundStyle(model.theme.swiftUIAccent)
+                    .frame(width: 36, height: 36)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Insert link")
+            Button { if let u = URL(string: r.url) { model.onOpenURL(u) } } label: {
+                Image(systemName: "doc.on.doc")
+                    .font(.system(size: 15))
+                    .foregroundStyle(model.theme.swiftUISecondary)
+                    .frame(width: 30, height: 36)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Copy link")
+        }
+    }
+
+    // Shared bits
+
+    private func thinking(_ text: String) -> some View {
+        HStack(spacing: 8) {
+            ProgressView().controlSize(.small)
+            Text(text).foregroundStyle(model.theme.swiftUISecondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func errorView(_ text: String) -> some View {
+        Label(text, systemImage: "exclamationmark.triangle")
+            .font(.subheadline)
+            .foregroundStyle(model.theme.swiftUISecondary)
+    }
+
+    private func notice(_ text: String) -> some View {
+        Text(text)
+            .font(.caption)
+            .padding(8)
+            .frame(maxWidth: .infinity)
+            .background(Color.orange.opacity(0.2))
+    }
+
+    private func pill(_ title: String, _ icon: String, primary: Bool = false, small: Bool = false,
+                      action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: icon)
+                .font(.system(size: small ? 13 : 15, weight: .semibold))
+                .padding(.horizontal, small ? 10 : 14)
+                .frame(height: small ? 28 : 38)
+                .frame(maxWidth: small ? nil : .infinity)
+                .foregroundStyle(primary ? Color.white : model.theme.swiftUIText)
+                .background(Capsule().fill(primary ? model.theme.swiftUIAccent : model.theme.swiftUIKey))
+        }
+        .buttonStyle(.plain)
+    }
+}
