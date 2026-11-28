@@ -530,7 +530,8 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     private func updateLayout() {
         let landscape = traitCollection.verticalSizeClass == .compact
         keyboard.rowHeight = (landscape ? 40 : 54) * BloopSettings.keyboardHeight.scale
-        let chips: CGFloat = (model.mode == .composing(.ask) && model.fieldHasText) ? 38
+        // AI and web search keep a strip under the field: quick actions, then suggestions.
+        let chips: CGFloat = (model.mode == .composing(.ask) || model.mode == .composing(.search)) ? 38
             : model.mode == .composing(.emoji) ? 46
             : isTranslating ? 38 + (model.translateError == nil ? 0 : 28) : 0
         topBarHeight.constant = 46 + chips

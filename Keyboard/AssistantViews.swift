@@ -19,8 +19,8 @@ struct TopBarView: View {
                 }
             }
             .frame(height: 46)
-            if case .composing(.ask) = model.mode, model.fieldHasText {
-                chipsRow.frame(height: 38)
+            if case .composing(let kind) = model.mode, kind == .ask || kind == .search {
+                composeAuxRow(kind).frame(height: 38)
             }
             if case .composing(.emoji) = model.mode {
                 emojiResultsRow.frame(height: 46)
@@ -70,13 +70,20 @@ struct TopBarView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .transition(.opacity.combined(with: .scale(scale: 0.97)))
             } else {
-                // Each tool takes an equal share of the row (AI included) and slides in from the right.
+                // Equal gaps between icon edges (icons differ in width, so equal-width cells
+                // looked uneven). The tools slide in from the right.
                 Group {
+                    Spacer(minLength: 0)
                     toolbarIcon("magnifyingglass", label: "Search the web", compact: false) { model.onOpen(.search) }
+                    Spacer(minLength: 0)
                     toolbarIcon("gearshape", label: "Keyboard settings", compact: false) { model.onOpenSettings() }
+                    Spacer(minLength: 0)
                     toolbarIcon("translate", label: "Translate", compact: false) { model.onOpenTranslate() }
+                    Spacer(minLength: 0)
                     toolbarIcon("doc.on.clipboard", label: "Clipboard", compact: false) { model.onOpenClipboard() }
+                    Spacer(minLength: 0)
                     gifButton(compact: false)
+                    if layout == .expanded { Spacer(minLength: 0) }
                 }
                 .transition(.move(edge: .trailing).combined(with: .opacity))
             }
@@ -86,7 +93,7 @@ struct TopBarView: View {
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(model.theme.swiftUISecondary)
                         .rotationEffect(.degrees(layout == .expanded ? 180 : 0))
-                        .frame(width: 36)
+                        .padding(.horizontal, layout == .expanded ? 8 : 12)
                         .frame(maxHeight: .infinity)
                         .contentShape(Rectangle())
                 }
@@ -95,7 +102,7 @@ struct TopBarView: View {
                 .transition(.move(edge: .trailing).combined(with: .opacity))
             }
         }
-        .padding(.horizontal, 4)
+        .padding(.horizontal, layout == .typing ? 4 : 10)
         .clipped()
         .animation(.spring(response: 0.38, dampingFraction: 0.86), value: layout)
         .overlay {
@@ -138,8 +145,10 @@ struct TopBarView: View {
             Image(systemName: symbol)
                 .font(.system(size: compact ? 15 : 19, weight: .semibold))
                 .foregroundStyle(highlighted ? model.theme.swiftUIAccent : model.theme.swiftUISecondary)
-                .frame(maxWidth: compact ? 31 : .infinity, maxHeight: .infinity)
+                .fixedSize()
+                .padding(.horizontal, compact ? 0 : 8)   // same padding on every icon → equal gaps
                 .frame(width: compact ? 31 : nil)
+                .frame(maxHeight: .infinity)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -151,12 +160,15 @@ struct TopBarView: View {
         Button { model.onOpenGIF() } label: {
             Text("GIF")
                 .font(.system(size: compact ? 9 : 11, weight: .heavy, design: .rounded))
+                .lineLimit(1)
+                .fixedSize()
                 .foregroundStyle(model.theme.swiftUISecondary)
                 .padding(.horizontal, compact ? 3 : 4)
                 .padding(.vertical, compact ? 1.5 : 2)
                 .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(model.theme.swiftUISecondary, lineWidth: 1.6))
-                .frame(maxWidth: compact ? 31 : .infinity, maxHeight: .infinity)
+                .padding(.horizontal, compact ? 0 : 8)
                 .frame(width: compact ? 31 : nil)
+                .frame(maxHeight: .infinity)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -369,6 +381,32 @@ struct TopBarView: View {
         let trailing = s.reversed().prefix { $0 == " " }.count
         guard trailing > 0 else { return s }
         return s.dropLast(trailing) + String(repeating: "\u{00A0}", count: trailing)
+    }
+
+    /// Under the AI / search field: quick actions before you type a question (AI only),
+    /// then suggestions and autocorrect while you type.
+    @ViewBuilder private func composeAuxRow(_ kind: AssistantKind) -> some View {
+        if kind == .ask, model.query.isEmpty, model.fieldHasText {
+            chipsRow
+        } else if model.showSuggestionStrip, !model.suggestions.isEmpty {
+            HStack(spacing: 0) {
+                ForEach(Array(model.suggestions.enumerated()), id: \.element.id) { i, s in
+                    if i > 0 { divider }
+                    Button { model.onSuggestion(s) } label: {
+                        Text(s.isLiteral ? "“\(s.text)”" : s.text)
+                            .font(.system(size: 16, weight: s.isPrimary ? .semibold : .regular))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.6)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 8)
+        } else {
+            Color.clear
+        }
     }
 
     private var chipsRow: some View {
