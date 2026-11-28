@@ -36,6 +36,8 @@ final class AssistantModel {
         case composing(AssistantKind)
         /// Showing an answer / results in place of the keys.
         case showing(AssistantKind)
+        /// Keyboard settings in place of the keys.
+        case settings
     }
 
     var mode: Mode = .typing
@@ -53,6 +55,7 @@ final class AssistantModel {
     var transformedText: String?
 
     var fieldHasText = false
+    var showSuggestionStrip = true
     var hasFullAccess = true
     var aiUnavailableReason: String?
     var theme: KeyboardTheme = .light
@@ -78,10 +81,12 @@ final class AssistantModel {
     var onReplace: (String) -> Void = { _ in }
     var onCopy: (String) -> Void = { _ in }
     var onOpenURL: (URL) -> Void = { _ in }
+    var onOpenSettings: () -> Void = {}
+    var onSettingsChanged: () -> Void = {}
 
     var kind: AssistantKind? {
         switch mode {
-        case .typing: nil
+        case .typing, .settings: nil
         case .composing(let k), .showing(let k): k
         }
     }

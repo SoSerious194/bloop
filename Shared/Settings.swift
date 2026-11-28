@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// How strong key haptics feel. `.off` disables all haptics.
@@ -23,6 +24,16 @@ enum AIModelChoice: String, CaseIterable, Identifiable, Sendable {
     /// but your app needs Apple's managed PCC entitlement. Falls back to on-device.
     case privateCloud
     var id: String { rawValue }
+
+    /// True only in builds signed with the Private Cloud Compute entitlement.
+    static var privateCloudSupported: Bool {
+        #if TACTILE_PCC
+        true
+        #else
+        false
+        #endif
+    }
+
     var label: String {
         switch self {
         case .onDevice: "On-device"
@@ -31,55 +42,92 @@ enum AIModelChoice: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+enum KeyboardHeight: String, CaseIterable, Identifiable, Sendable {
+    case short, normal, tall
+    var id: String { rawValue }
+    var label: String { rawValue.capitalized }
+    var scale: CGFloat {
+        switch self {
+        case .short: 0.88
+        case .normal: 1.0
+        case .tall: 1.12
+        }
+    }
+}
+
 /// Settings shared between the app and the keyboard through the App Group.
+/// Key names are public so the app can bind to them with `@AppStorage`.
 enum TactileSettings {
     static let appGroup = "group.com.tactilekb2q.Tactile"
     nonisolated(unsafe) static let defaults: UserDefaults = UserDefaults(suiteName: appGroup) ?? .standard
 
-    private enum Key {
-        static let haptics = "hapticStrength"
-        static let swipe = "swipeTyping"
+    enum Key {
+        // Text correction
+        static let suggestionStrip = "showSuggestionStrip"
+        static let nextWord = "nextWordSuggestions"
         static let autocorrect = "autocorrect"
         static let autocap = "autoCapitalize"
         static let doubleSpace = "doubleSpacePeriod"
-        static let popups = "keyPopups"
+        static let autoSpacePunct = "autoSpaceAfterPunctuation"
+        static let learnWords = "learnNewWords"
+        // Glide typing
+        static let swipe = "swipeTyping"
+        static let trail = "showGestureTrail"
+        static let gestureDelete = "gestureDelete"
+        static let gestureCursor = "gestureCursor"
         static let swipeTicks = "swipeHapticTicks"
+        // Preferences
+        static let numberRow = "numberRow"
+        static let popups = "keyPopups"
+        static let longPressSymbols = "longPressSymbols"
+        static let height = "keyboardHeight"
+        static let haptics = "hapticStrength"
+        // AI & search
         static let model = "aiModel"
         static let braveKey = "braveSearchKey"
+        // Data
         static let learned = "learnedWords"
+        static let bigrams = "learnedBigrams"
     }
 
+    private static func bool(_ key: String, _ fallback: Bool) -> Bool {
+        defaults.object(forKey: key) as? Bool ?? fallback
+    }
+
+    static var showSuggestionStrip: Bool { get { bool(Key.suggestionStrip, true) } set { defaults.set(newValue, forKey: Key.suggestionStrip) } }
+    static var nextWordSuggestions: Bool { get { bool(Key.nextWord, true) } set { defaults.set(newValue, forKey: Key.nextWord) } }
+    static var autocorrect: Bool { get { bool(Key.autocorrect, true) } set { defaults.set(newValue, forKey: Key.autocorrect) } }
+    static var autoCapitalize: Bool { get { bool(Key.autocap, true) } set { defaults.set(newValue, forKey: Key.autocap) } }
+    static var doubleSpacePeriod: Bool { get { bool(Key.doubleSpace, true) } set { defaults.set(newValue, forKey: Key.doubleSpace) } }
+    static var autoSpaceAfterPunctuation: Bool { get { bool(Key.autoSpacePunct, false) } set { defaults.set(newValue, forKey: Key.autoSpacePunct) } }
+    static var learnNewWords: Bool { get { bool(Key.learnWords, true) } set { defaults.set(newValue, forKey: Key.learnWords) } }
+
+    static var swipeTyping: Bool { get { bool(Key.swipe, true) } set { defaults.set(newValue, forKey: Key.swipe) } }
+    static var showGestureTrail: Bool { get { bool(Key.trail, true) } set { defaults.set(newValue, forKey: Key.trail) } }
+    static var gestureDelete: Bool { get { bool(Key.gestureDelete, true) } set { defaults.set(newValue, forKey: Key.gestureDelete) } }
+    static var gestureCursor: Bool { get { bool(Key.gestureCursor, true) } set { defaults.set(newValue, forKey: Key.gestureCursor) } }
+    /// Light haptic "ticks" as your finger glides across keys while swiping.
+    static var swipeHapticTicks: Bool { get { bool(Key.swipeTicks, true) } set { defaults.set(newValue, forKey: Key.swipeTicks) } }
+
+    static var numberRow: Bool { get { bool(Key.numberRow, false) } set { defaults.set(newValue, forKey: Key.numberRow) } }
+    static var keyPopups: Bool { get { bool(Key.popups, true) } set { defaults.set(newValue, forKey: Key.popups) } }
+    static var longPressSymbols: Bool { get { bool(Key.longPressSymbols, true) } set { defaults.set(newValue, forKey: Key.longPressSymbols) } }
+    static var keyboardHeight: KeyboardHeight {
+        get { KeyboardHeight(rawValue: defaults.string(forKey: Key.height) ?? "") ?? .normal }
+        set { defaults.set(newValue.rawValue, forKey: Key.height) }
+    }
     static var hapticStrength: HapticStrength {
         get { HapticStrength(rawValue: defaults.string(forKey: Key.haptics) ?? "") ?? .medium }
         set { defaults.set(newValue.rawValue, forKey: Key.haptics) }
     }
-    static var swipeTyping: Bool {
-        get { defaults.object(forKey: Key.swipe) as? Bool ?? true }
-        set { defaults.set(newValue, forKey: Key.swipe) }
-    }
-    /// Light haptic "ticks" as your finger glides across keys while swiping.
-    static var swipeHapticTicks: Bool {
-        get { defaults.object(forKey: Key.swipeTicks) as? Bool ?? true }
-        set { defaults.set(newValue, forKey: Key.swipeTicks) }
-    }
-    static var autocorrect: Bool {
-        get { defaults.object(forKey: Key.autocorrect) as? Bool ?? true }
-        set { defaults.set(newValue, forKey: Key.autocorrect) }
-    }
-    static var autoCapitalize: Bool {
-        get { defaults.object(forKey: Key.autocap) as? Bool ?? true }
-        set { defaults.set(newValue, forKey: Key.autocap) }
-    }
-    static var doubleSpacePeriod: Bool {
-        get { defaults.object(forKey: Key.doubleSpace) as? Bool ?? true }
-        set { defaults.set(newValue, forKey: Key.doubleSpace) }
-    }
-    static var keyPopups: Bool {
-        get { defaults.object(forKey: Key.popups) as? Bool ?? true }
-        set { defaults.set(newValue, forKey: Key.popups) }
-    }
+
+    /// Private Cloud is only honoured when the build carries Apple's PCC entitlement
+    /// (compile with `-D TACTILE_PCC`). Without it FoundationModels traps, so we never use it.
     static var aiModel: AIModelChoice {
-        get { AIModelChoice(rawValue: defaults.string(forKey: Key.model) ?? "") ?? .onDevice }
+        get {
+            guard AIModelChoice.privateCloudSupported else { return .onDevice }
+            return AIModelChoice(rawValue: defaults.string(forKey: Key.model) ?? "") ?? .onDevice
+        }
         set { defaults.set(newValue.rawValue, forKey: Key.model) }
     }
     /// Optional Brave Search API key (free tier available) for full web results.
@@ -91,5 +139,10 @@ enum TactileSettings {
     static var learnedWords: [String: Int] {
         get { defaults.dictionary(forKey: Key.learned) as? [String: Int] ?? [:] }
         set { defaults.set(newValue, forKey: Key.learned) }
+    }
+    /// "previous word" → ("next word" → count), learned from what you type.
+    static var learnedBigrams: [String: [String: Int]] {
+        get { defaults.dictionary(forKey: Key.bigrams) as? [String: [String: Int]] ?? [:] }
+        set { defaults.set(newValue, forKey: Key.bigrams) }
     }
 }

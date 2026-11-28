@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		0F59AF19C30E2C1E0E8239F0 /* SettingsSections.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4492BE4BBA2E8BBE6157595 /* SettingsSections.swift */; };
 		124841B6E4BDB7E44A2B77E2 /* TactileApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89F67D8A7F207D4E20F6FCB4 /* TactileApp.swift */; };
 		18920BFBC63C9246C74ECCC4 /* KeyboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95F7F47B7AF33C440C659C8A /* KeyboardView.swift */; };
 		2A024FF0E0E0DC3323912325 /* AIService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 425DD0E5CD468BEE10D9B551 /* AIService.swift */; };
@@ -19,6 +20,7 @@
 		77400FCEC597411545B1D086 /* KeyLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73D40E2CC1164E7E889CDE5C /* KeyLayout.swift */; };
 		77F034378150CF50908C021F /* WebSearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3DB633279F70B7CB21012DE9 /* WebSearch.swift */; };
 		7DF8E59FF37770A6CBFFF0DB /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = F96834A96E3AB0ABB6F0EF16 /* Theme.swift */; };
+		7F01359D675AED642B2F6EE8 /* NextWordPredictor.swift in Sources */ = {isa = PBXBuildFile; fileRef = C06098F242E8A447C4B8944C /* NextWordPredictor.swift */; };
 		8AA3CBC55160D74CDB33C4C1 /* Settings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 94EA1E5BED2206439799934C /* Settings.swift */; };
 		953CD020C5FE440FD490304D /* WebSearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3DB633279F70B7CB21012DE9 /* WebSearch.swift */; };
 		9B82953912C89DA3F469C638 /* SwipeDecoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E5A20E51D1D969A43AEF814 /* SwipeDecoder.swift */; };
@@ -26,6 +28,7 @@
 		A974615FB19E0683A22C1490 /* KeyboardViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0AB27E5B1FC066E3F1AC1CA2 /* KeyboardViewController.swift */; };
 		CCC390D5D675BE8994D89896 /* AIService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 425DD0E5CD468BEE10D9B551 /* AIService.swift */; };
 		D32A792822446714DA58F6F8 /* AssistantViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = ACDED26BC52251C29AEE3F88 /* AssistantViews.swift */; };
+		DC9F60835B418463AFE9DA1C /* SettingsSections.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4492BE4BBA2E8BBE6157595 /* SettingsSections.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -70,7 +73,9 @@
 		A84637F2C15C0DA040C942CF /* Tactile.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Tactile.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		ACDED26BC52251C29AEE3F88 /* AssistantViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssistantViews.swift; sourceTree = "<group>"; };
 		B2CD0CD814A451F0B6A67048 /* Lexicon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Lexicon.swift; sourceTree = "<group>"; };
+		C06098F242E8A447C4B8944C /* NextWordPredictor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NextWordPredictor.swift; sourceTree = "<group>"; };
 		F0BCDB7CD7FDB2D0EC70D8C7 /* Keyboard.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Keyboard.entitlements; sourceTree = "<group>"; };
+		F4492BE4BBA2E8BBE6157595 /* SettingsSections.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsSections.swift; sourceTree = "<group>"; };
 		F83D2EED1BC09D80F12A8ACE /* AssistantModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssistantModel.swift; sourceTree = "<group>"; };
 		F96834A96E3AB0ABB6F0EF16 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -114,6 +119,7 @@
 				0AB27E5B1FC066E3F1AC1CA2 /* KeyboardViewController.swift */,
 				73D40E2CC1164E7E889CDE5C /* KeyLayout.swift */,
 				B2CD0CD814A451F0B6A67048 /* Lexicon.swift */,
+				C06098F242E8A447C4B8944C /* NextWordPredictor.swift */,
 				A5B7F6E1F3B5E814958D8209 /* Suggestions.swift */,
 				2E5A20E51D1D969A43AEF814 /* SwipeDecoder.swift */,
 				F96834A96E3AB0ABB6F0EF16 /* Theme.swift */,
@@ -126,6 +132,7 @@
 			children = (
 				425DD0E5CD468BEE10D9B551 /* AIService.swift */,
 				94EA1E5BED2206439799934C /* Settings.swift */,
+				F4492BE4BBA2E8BBE6157595 /* SettingsSections.swift */,
 				3DB633279F70B7CB21012DE9 /* WebSearch.swift */,
 			);
 			path = Shared;
@@ -239,6 +246,7 @@
 			files = (
 				2A024FF0E0E0DC3323912325 /* AIService.swift in Sources */,
 				A07E9E36A875767A414BCBDA /* Settings.swift in Sources */,
+				0F59AF19C30E2C1E0E8239F0 /* SettingsSections.swift in Sources */,
 				124841B6E4BDB7E44A2B77E2 /* TactileApp.swift in Sources */,
 				77F034378150CF50908C021F /* WebSearch.swift in Sources */,
 			);
@@ -256,7 +264,9 @@
 				18920BFBC63C9246C74ECCC4 /* KeyboardView.swift in Sources */,
 				A974615FB19E0683A22C1490 /* KeyboardViewController.swift in Sources */,
 				58BEF951DF9FB3B6F89FA098 /* Lexicon.swift in Sources */,
+				7F01359D675AED642B2F6EE8 /* NextWordPredictor.swift in Sources */,
 				8AA3CBC55160D74CDB33C4C1 /* Settings.swift in Sources */,
+				DC9F60835B418463AFE9DA1C /* SettingsSections.swift in Sources */,
 				503399D2B0A935998BE5697E /* Suggestions.swift in Sources */,
 				9B82953912C89DA3F469C638 /* SwipeDecoder.swift in Sources */,
 				7DF8E59FF37770A6CBFFF0DB /* Theme.swift in Sources */,

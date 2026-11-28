@@ -80,6 +80,7 @@ enum AIService {
                     let prompt = prompt(for: task)
                     let options = GenerationOptions(temperature: 0.4, maximumResponseTokens: 400)
 
+                    #if TACTILE_PCC
                     if TactileSettings.aiModel == .privateCloud, #available(iOS 27.0, *) {
                         let pcc = PrivateCloudComputeLanguageModel()
                         if pcc.isAvailable {
@@ -97,6 +98,7 @@ enum AIService {
                             }
                         }
                     }
+                    #endif
 
                     if let reason = onDeviceUnavailableReason {
                         throw AIServiceError.unavailable(reason)

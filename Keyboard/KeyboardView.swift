@@ -8,6 +8,12 @@ protocol KeyboardViewDelegate: AnyObject {
     func keyboardView(_ view: KeyboardView, didSwipe path: [CGPoint])
     func keyboardView(_ view: KeyboardView, moveCursorBy offset: Int)
     func keyboardViewDidDoubleTapShift(_ view: KeyboardView)
+    /// Gesture delete (slide left from backspace) started: undo the touch-down delete.
+    func keyboardViewBeginGestureDelete(_ view: KeyboardView)
+    /// Deletes the previous word and returns exactly what was removed.
+    func keyboardViewGestureDeleteWord(_ view: KeyboardView) -> String?
+    /// Puts back text removed by gesture delete (finger slid back right).
+    func keyboardView(_ view: KeyboardView, restore text: String)
 }
 
 /// Draws the keys and owns every touch on them.
@@ -27,9 +33,16 @@ final class KeyboardView: UIView {
     var theme: KeyboardTheme = .light { didSet { restyle() } }
     var swipeEnabled = true
     var popupsEnabled = true
+    var showTrail = true
+    var cursorGestureEnabled = true
+    var gestureDeleteEnabled = true
+    var numberRow = false { didSet { if numberRow != oldValue { rebuild() } } }
+    var longPressSymbols = true { didSet { if longPressSymbols != oldValue { rebuild() } } }
 
     // MARK: Layout constants
+    /// Nominal row height; the actual height is spread evenly over the current page's rows.
     var rowHeight: CGFloat = 54
+    private var layoutRowHeight: CGFloat = 54
     private let hGap: CGFloat = 6
     private let vGap: CGFloat = 11
     private let sideInset: CGFloat = 3
@@ -47,7 +60,7 @@ final class KeyboardView: UIView {
     private(set) var letterKeyWidth: CGFloat = 30
 
     // MARK: Touch tracking
-    private enum TouchMode { case tap, swipe, cursor, alternates, backspaceRepeat }
+    private enum TouchMode { case tap, swipe, cursor, alternates, backspaceRepeat, deleteGesture }
     @MainActor private final class TouchInfo {
         var node: Node
         let start: CGPoint
@@ -55,6 +68,7 @@ final class KeyboardView: UIView {
         var path: [CGPoint] = []
         var lastSwipeKey: ObjectIdentifier?
         var cursorAnchorX: CGFloat = 0
+        var deleted: [String] = []
         var longPressTimer: Timer?
         var consumed = false
         init(node: Node, start: CGPoint) { self.node = node; self.start = start }
@@ -75,7 +89,10 @@ final class KeyboardView: UIView {
         trail.lineCap = .round
         trail.lineJoin = .round
         trail.lineWidth = 7
+        // Above the key caps (which are added later as subviews), below the popup.
+        trail.zPosition = 50
         layer.addSublayer(trail)
+        popup.layer.zPosition = 100
         popup.isHidden = true
         addSubview(popup)
         rebuild()
@@ -83,13 +100,16 @@ final class KeyboardView: UIView {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    var preferredHeight: CGFloat { rowHeight * 4 + 6 }
+    /// The number row adds a slightly shorter fifth row; other pages spread over the same height.
+    var preferredHeight: CGFloat { rowHeight * (numberRow ? 4.75 : 4) + 6 }
 
     // MARK: Build & layout
 
     private func rebuild() {
         rows.flatMap { $0 }.forEach { $0.cap.removeFromSuperview() }
-        let specs = KeyLayout.rows(page: page, shift: shift, needsGlobe: needsGlobe, returnLabel: returnLabel)
+        let specs = KeyLayout.rows(page: page, shift: shift, options: .init(
+            needsGlobe: needsGlobe, returnLabel: returnLabel,
+            numberRow: numberRow, longPressSymbols: longPressSymbols))
         rows = specs.map { $0.map(Node.init) }
         for node in rows.flatMap({ $0 }) {
             node.cap.isUserInteractionEnabled = false
@@ -112,6 +132,9 @@ final class KeyboardView: UIView {
         super.layoutSubviews()
         let unitW = (bounds.width - sideInset * 2) / 10
         letterKeyWidth = unitW - hGap
+        let rowHeight = max(28, (bounds.height - 6) / CGFloat(max(rows.count, 1)))
+        layoutRowHeight = rowHeight
+        let vGap = min(self.vGap, rowHeight * 0.2)
         for (r, row) in rows.enumerated() {
             let y = CGFloat(r) * rowHeight + 4
             let total = row.reduce(0) { $0 + $1.spec.width }
@@ -136,7 +159,7 @@ final class KeyboardView: UIView {
     }
 
     private func node(at p: CGPoint) -> Node? {
-        let r = min(max(Int((p.y - 4) / rowHeight), 0), rows.count - 1)
+        let r = min(max(Int((p.y - 4) / layoutRowHeight), 0), rows.count - 1)
         guard rows.indices.contains(r) else { return nil }
         return rows[r].first { $0.hitFrame.contains(CGPoint(x: p.x, y: $0.hitFrame.midY)) }
             ?? rows[r].min { abs($0.frame.midX - p.x) < abs($1.frame.midX - p.x) }
@@ -215,10 +238,19 @@ final class KeyboardView: UIView {
             let p = t.location(in: self)
             switch info.mode {
             case .tap:
-                guard !info.consumed else { continue }
                 let dx = p.x - info.start.x, dy = p.y - info.start.y
+                if case .backspace = info.node.spec.action, gestureDeleteEnabled, dx < -22 {
+                    // Slide left from backspace: delete word by word, slide back to undo.
+                    stopBackspaceRepeat()
+                    info.mode = .deleteGesture
+                    info.cursorAnchorX = info.start.x
+                    delegate?.keyboardViewBeginGestureDelete(self)
+                    updateDeleteGesture(info, x: p.x)
+                    continue
+                }
+                guard !info.consumed else { continue }
                 let dist = hypot(dx, dy)
-                if case .space = info.node.spec.action, abs(dx) > 14 {
+                if case .space = info.node.spec.action, cursorGestureEnabled, abs(dx) > 14 {
                     info.mode = .cursor
                     info.cursorAnchorX = p.x
                     setPressed(info.node, true)
@@ -256,9 +288,24 @@ final class KeyboardView: UIView {
                 }
             case .alternates:
                 popup.updateSelection(at: convert(p, to: popup))
+            case .deleteGesture:
+                updateDeleteGesture(info, x: p.x)
             case .backspaceRepeat:
                 break
             }
+        }
+    }
+
+    private func updateDeleteGesture(_ info: TouchInfo, x: CGFloat) {
+        let wanted = max(0, Int((info.cursorAnchorX - x - 22) / 30) + 1)
+        while info.deleted.count < wanted {
+            guard let removed = delegate?.keyboardViewGestureDeleteWord(self), !removed.isEmpty else { break }
+            info.deleted.append(removed)
+            Haptics.shared.selectionTick()
+        }
+        while info.deleted.count > wanted, let last = info.deleted.popLast() {
+            delegate?.keyboardView(self, restore: last)
+            Haptics.shared.selectionTick()
         }
     }
 
@@ -278,7 +325,7 @@ final class KeyboardView: UIView {
                 restyle()
             case .alternates:
                 if let s = popup.selectedAlternate { delegate?.keyboardView(self, didTrigger: .char(s)) }
-            case .backspaceRepeat:
+            case .backspaceRepeat, .deleteGesture:
                 break
             }
             if case .backspace = info.node.spec.action { stopBackspaceRepeat() }
@@ -319,7 +366,7 @@ final class KeyboardView: UIView {
     }
 
     private func drawTrail(_ pts: [CGPoint]) {
-        guard pts.count > 1 else { return }
+        guard showTrail, pts.count > 1 else { return }
         let path = UIBezierPath()
         path.move(to: pts[0])
         // Quadratic smoothing through midpoints.

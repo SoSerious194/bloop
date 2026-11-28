@@ -23,9 +23,13 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     /// The last swiped word and its alternatives, so a suggestion tap can swap it.
     private var lastSwipe: (word: String, alternatives: [String])?
     private var aiTask: Task<Void, Never>?
+    /// The single character the last plain backspace removed (so gesture delete can put it back).
+    private var lastBackspaceDeleted: String?
 
     private var isComposing: Bool { if case .composing = model.mode { true } else { false } }
     private var isShowing: Bool { if case .showing = model.mode { true } else { false } }
+    /// A panel (answer, results or settings) is covering the keys.
+    private var isPanel: Bool { isShowing || model.mode == .settings }
 
     // MARK: Lifecycle
 
@@ -74,13 +78,29 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        Haptics.shared.configure(for: view)
-        keyboard.swipeEnabled = TactileSettings.swipeTyping
-        keyboard.popupsEnabled = TactileSettings.keyPopups
+        applySettings()
         model.hasFullAccess = hasFullAccess
         refreshAppearance()
         refreshAfterEdit()
         updateLayout()
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        NextWordPredictor.shared.flush()
+    }
+
+    /// Pushes the shared settings into the key view, haptics and top bar.
+    private func applySettings() {
+        Haptics.shared.configure(for: view)
+        keyboard.swipeEnabled = TactileSettings.swipeTyping
+        keyboard.popupsEnabled = TactileSettings.keyPopups
+        keyboard.showTrail = TactileSettings.showGestureTrail
+        keyboard.cursorGestureEnabled = TactileSettings.gestureCursor
+        keyboard.gestureDeleteEnabled = TactileSettings.gestureDelete
+        keyboard.numberRow = TactileSettings.numberRow
+        keyboard.longPressSymbols = TactileSettings.longPressSymbols
+        model.showSuggestionStrip = TactileSettings.showSuggestionStrip
     }
 
     override func traitCollectionDidChange(_ previous: UITraitCollection?) {
@@ -92,7 +112,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     override func textDidChange(_ textInput: UITextInput?) {
         super.textDidChange(textInput)
         refreshAppearance()
-        if !isComposing && !isShowing && lastSwipe == nil { refreshAfterEdit() }
+        if !isComposing && !isPanel && lastSwipe == nil { refreshAfterEdit() }
     }
 
     // MARK: Text target (host field, or our own query field while composing)
@@ -160,6 +180,29 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         refreshAfterEdit()
     }
 
+    func keyboardViewBeginGestureDelete(_ view: KeyboardView) {
+        if let d = lastBackspaceDeleted { insert(d) }
+        lastBackspaceDeleted = nil
+        resetTransientState()
+    }
+
+    func keyboardViewGestureDeleteWord(_ view: KeyboardView) -> String? {
+        let ctx = contextBefore
+        guard !ctx.isEmpty else { return nil }
+        let trailingSpaces = ctx.reversed().prefix { $0.isWhitespace }.count
+        let word = ctx.dropLast(trailingSpaces).reversed().prefix { !$0.isWhitespace }.count
+        let n = max(1, trailingSpaces + word)
+        let removed = String(ctx.suffix(n))
+        deleteBackward(n)
+        refreshAfterEdit()
+        return removed
+    }
+
+    func keyboardView(_ view: KeyboardView, restore text: String) {
+        insert(text)
+        refreshAfterEdit()
+    }
+
     func keyboardView(_ view: KeyboardView, moveCursorBy offset: Int) {
         guard !isComposing else { return }
         proxy.adjustTextPosition(byCharacterOffset: offset)
@@ -179,6 +222,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         lastCorrection = nil
         insertLeadingSpaceIfNeeded()
         insert(best)
+        learnLastWord()
         lastSwipe = (best, words)
         pendingAutoSpace = true
         autoSpaceInserted = false
@@ -200,13 +244,32 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         lastSwipe = nil
         lastCorrection = nil
 
+        let prevIsLetter = contextBefore.last?.isLetter == true
         if sentencePunct || "\"')]}".contains(ch) {
             commitWord(trailing: c)
+            if sentencePunct, prevIsLetter, autoSpaceAfterPunctuationAllowed {
+                insert(" ")
+                autoSpaceInserted = true
+            }
         } else {
             insert(c)
         }
         if page != .letters, c == "'" { setPage(.letters) }
         refreshAfterEdit()
+    }
+
+    private var autoSpaceAfterPunctuationAllowed: Bool {
+        guard TactileSettings.autoSpaceAfterPunctuation, !isComposing else { return false }
+        switch proxy.keyboardType ?? .default {
+        case .URL, .emailAddress, .webSearch, .numbersAndPunctuation, .decimalPad, .numberPad, .twitter: return false
+        default: return true
+        }
+    }
+
+    /// Teaches the next-word predictor the word just finished (host field only).
+    private func learnLastWord() {
+        guard !isComposing, TactileSettings.nextWordSuggestions else { return }
+        NextWordPredictor.shared.learn(context: contextBefore)
     }
 
     private func typeSpace() {
@@ -230,6 +293,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
             insert(" ")
         } else {
             commitWord(trailing: " ")
+            learnLastWord()
         }
         pendingAutoSpace = false
         lastSwipe = nil
@@ -253,11 +317,12 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         if let c = lastCorrection, contextBefore.hasSuffix(c.corrected + c.trailing) {
             deleteBackward(c.corrected.count + c.trailing.count)
             insert(c.original)
-            Lexicon.shared.learn(c.original)      // don't "fix" this word again
+            if TactileSettings.learnNewWords { Lexicon.shared.learn(c.original) }  // don't "fix" this word again
             lastCorrection = nil
             refreshAfterEdit()
             return
         }
+        lastBackspaceDeleted = nil
         if let s = lastSwipe, contextBefore.hasSuffix(s.word) {
             deleteBackward(s.word.count)          // one backspace removes a whole swiped word
         } else if isComposing {
@@ -265,6 +330,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         } else if let sel = proxy.selectedText, !sel.isEmpty {
             proxy.deleteBackward()
         } else {
+            lastBackspaceDeleted = contextBefore.last.map(String.init)
             proxy.deleteBackward()
         }
         resetTransientState()
@@ -315,8 +381,10 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         }
         let word = currentWord()
         deleteBackward(word.count)
+        if word.isEmpty, let last = contextBefore.last, !last.isWhitespace { insert(" ") }
         insert(s.text + " ")
-        if s.isLiteral { Lexicon.shared.learn(s.text) }
+        if s.isLiteral, TactileSettings.learnNewWords { Lexicon.shared.learn(s.text) }
+        learnLastWord()
         autoSpaceInserted = true
         pendingAutoSpace = false
         lastCorrection = nil
@@ -333,7 +401,21 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     }
 
     private func refreshAfterEdit() {
-        if lastSwipe == nil { model.suggestions = engine.suggestions(for: currentWord()) }
+        if lastSwipe == nil {
+            let word = currentWord()
+            if !word.isEmpty {
+                model.suggestions = engine.suggestions(for: word)
+            } else if TactileSettings.nextWordSuggestions, !isComposing,
+                      contextBefore.last.map({ $0.isWhitespace }) ?? true {
+                let next = NextWordPredictor.shared.predictions(after: contextBefore)
+                let cased = next.map { shouldAutoCapitalize() ? $0.prefix(1).uppercased() + $0.dropFirst() : $0 }
+                // Most likely word in the middle, like the typing suggestions.
+                let ordered = cased.count == 3 ? [cased[1], cased[0], cased[2]] : cased
+                model.suggestions = ordered.map { Suggestion(text: $0, isPrimary: $0 == cased.first) }
+            } else {
+                model.suggestions = []
+            }
+        }
         if !isComposing {
             model.fieldHasText = !(proxy.documentContextBeforeInput ?? "").isEmpty
                 || !(proxy.selectedText ?? "").isEmpty
@@ -404,12 +486,12 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
 
     private func updateLayout() {
         let landscape = traitCollection.verticalSizeClass == .compact
-        keyboard.rowHeight = landscape ? 40 : 54
+        keyboard.rowHeight = (landscape ? 40 : 54) * TactileSettings.keyboardHeight.scale
         let chips: CGFloat = (model.mode == .composing(.ask) && model.fieldHasText) ? 38 : 0
         topBarHeight.constant = 46 + chips
         heightConstraint.constant = 46 + chips + keyboard.preferredHeight
-        panel.view.isHidden = !isShowing
-        keyboard.isHidden = isShowing
+        panel.view.isHidden = !isPanel
+        keyboard.isHidden = isPanel
         keyboard.setNeedsLayout()
     }
 
@@ -427,6 +509,18 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
             updateLayout()
         }
         model.onQuickAction = { [weak self] in self?.runQuickAction($0) }
+        model.onOpenSettings = { [weak self] in
+            guard let self else { return }
+            Haptics.shared.modifier()
+            aiTask?.cancel()
+            model.mode = .settings
+            updateLayout()
+        }
+        model.onSettingsChanged = { [weak self] in
+            guard let self else { return }
+            applySettings()
+            updateLayout()
+        }
         model.onInsert = { [weak self] in self?.insertAnswer($0, replacing: false) }
         model.onReplace = { [weak self] in self?.insertAnswer($0, replacing: true) }
         model.onCopy = { [weak self] text in

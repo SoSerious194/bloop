@@ -3,18 +3,31 @@ import SwiftUI
 @main
 struct TactileApp: App {
     var body: some Scene {
-        WindowGroup { ContentView() }
+        WindowGroup {
+            ContentView()
+                .task { await Self.selfTestIfRequested() }
+        }
+    }
+
+    /// Debug aid: launch with `-aiSelfTest` to run one AI request and log the result.
+    private static func selfTestIfRequested() async {
+        #if DEBUG
+        guard ProcessInfo.processInfo.arguments.contains("-aiSelfTest") else { return }
+        print("[selftest] model setting:", TactileSettings.aiModel.rawValue,
+              "on-device reason:", AIService.onDeviceUnavailableReason ?? "available")
+        do {
+            for try await partial in AIService.stream(.ask("What's the capital of France?")) {
+                print("[selftest] partial:", partial)
+            }
+            print("[selftest] done")
+        } catch {
+            print("[selftest] error:", error)
+        }
+        #endif
     }
 }
 
 struct ContentView: View {
-    @AppStorage("hapticStrength", store: TactileSettings.defaults) private var haptics = HapticStrength.medium.rawValue
-    @AppStorage("swipeHapticTicks", store: TactileSettings.defaults) private var swipeTicks = true
-    @AppStorage("swipeTyping", store: TactileSettings.defaults) private var swipe = true
-    @AppStorage("autocorrect", store: TactileSettings.defaults) private var autocorrect = true
-    @AppStorage("autoCapitalize", store: TactileSettings.defaults) private var autocap = true
-    @AppStorage("doubleSpacePeriod", store: TactileSettings.defaults) private var doubleSpace = true
-    @AppStorage("keyPopups", store: TactileSettings.defaults) private var popups = true
     @AppStorage("aiModel", store: TactileSettings.defaults) private var aiModel = AIModelChoice.onDevice.rawValue
     @AppStorage("braveSearchKey", store: TactileSettings.defaults) private var braveKey = ""
 
@@ -30,18 +43,20 @@ struct ContentView: View {
                     TextField("Tap here, then switch to Tactile with 🌐", text: $tryText, axis: .vertical)
                         .lineLimit(3...6)
                 }
-                hapticsSection
-                typingSection
+                TactileSettingsSections(onHapticChange: { HapticPreview.play($0) })
                 aiSection
                 searchSection
                 Section {
                     LabeledContent("Learned words", value: "\(learnedCount)")
-                    Button("Forget learned words", role: .destructive) {
+                    Button("Forget learned words & predictions", role: .destructive) {
                         TactileSettings.learnedWords = [:]
+                        TactileSettings.learnedBigrams = [:]
                         learnedCount = 0
                     }
+                } header: {
+                    Text("Dictionary")
                 } footer: {
-                    Text("Words you keep after undoing an autocorrect are remembered and become swipeable. Stored only on this iPhone.")
+                    Text("Words you keep after undoing an autocorrect become swipeable, and the words you type next teach next-word suggestions. Stored only on this iPhone. The keyboard picks up a reset the next time it opens.")
                 }
             }
             .navigationTitle("Tactile")
@@ -77,38 +92,12 @@ struct ContentView: View {
         }
     }
 
-    private var hapticsSection: some View {
-        Section {
-            Picker("Strength", selection: $haptics) {
-                ForEach(HapticStrength.allCases) { Text($0.label).tag($0.rawValue) }
-            }
-            .pickerStyle(.segmented)
-            .onChange(of: haptics) { _, new in
-                HapticPreview.play(HapticStrength(rawValue: new) ?? .medium)
-            }
-            Toggle("Ticks while swiping", isOn: $swipeTicks)
-            Button("Feel it") { HapticPreview.play(HapticStrength(rawValue: haptics) ?? .medium) }
-        } header: {
-            Text("Haptics")
-        } footer: {
-            Text("Every key gives a crisp tick on touch-down, the space-bar cursor and backspace repeat click in steps, and swipes have a light texture. Key sounds are always off.")
-        }
-    }
-
-    private var typingSection: some View {
-        Section("Typing") {
-            Toggle("Swipe typing", isOn: $swipe)
-            Toggle("Autocorrect", isOn: $autocorrect)
-            Toggle("Auto-capitalization", isOn: $autocap)
-            Toggle("“.” shortcut (double space)", isOn: $doubleSpace)
-            Toggle("Key popups", isOn: $popups)
-        }
-    }
-
     private var aiSection: some View {
         Section {
-            Picker("Model", selection: $aiModel) {
-                ForEach(AIModelChoice.allCases) { Text($0.label).tag($0.rawValue) }
+            if AIModelChoice.privateCloudSupported {
+                Picker("Model", selection: $aiModel) {
+                    ForEach(AIModelChoice.allCases) { Text($0.label).tag($0.rawValue) }
+                }
             }
             if let reason = AIService.onDeviceUnavailableReason {
                 Label(reason, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.orange)
@@ -119,7 +108,7 @@ struct ContentView: View {
         } header: {
             Text("Apple Intelligence")
         } footer: {
-            Text("Tap ✨ on the keyboard to ask anything, or use quick actions (Fix grammar, Rewrite, Shorter…) on what you've typed. On-device answers are free and private. Private Cloud uses Apple's larger model. It's also free, but your developer account needs Apple's Private Cloud Compute entitlement, and if it's unavailable Tactile falls back to on-device.")
+            Text("Tap ✨ on the keyboard to ask anything, or use quick actions (Fix grammar, Rewrite, Shorter…) on what you've typed. Answers come from Apple's on-device model: free, private and offline.")
         }
     }
 

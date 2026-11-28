@@ -4,7 +4,8 @@ A Gboard-style keyboard with glide typing, Apple Intelligence answers, quick web
 
 ## Features
 - **Glide typing**: swipe across letters. The decoder matches the finger path to every candidate word's ideal path, weighted by word frequency from a bundled 70k-word lexicon. Alternates show in the suggestion bar, and one backspace deletes a whole swiped word.
-- **Typing**: suggestions, autocorrect (backspace right after undoes it and learns the word), auto-caps, double-space for ".", long-press for accents and numbers, multi-finger rollover, drag the space bar to move the cursor, and hold backspace to delete characters and then whole words.
+- **Typing**: suggestions, next-word predictions (learned from what you type), autocorrect (backspace right after undoes it and learns the word), auto-caps, double-space for ".", long-press for accents and numbers, multi-finger rollover, drag the space bar to move the cursor, slide left from backspace to delete word by word (slide back to undo), and hold backspace to delete characters and then whole words.
+- **Gboard-style settings**, in the app and on the keyboard (⚙︎ in the top bar): suggestion strip, next-word suggestions, auto-correction, auto-capitalization, double-space period, auto-space after punctuation, learn new words, glide typing / gesture trail / gesture delete / gesture cursor, number row, long-press symbols, key popups, keyboard height and haptic strength.
 - **✨ Ask AI**: type a question into the keyboard's own field. Apple's on-device Foundation Model answers in a second or two. You can then Insert it or Copy it. Quick actions (Fix grammar, Rewrite, Shorter, Formal, Friendly, Add emoji) work on what you've already typed and can replace it in place.
 - **🔍 Search**: free results from Wikipedia and DuckDuckGo Instant Answers, or full web results with an optional Brave Search API key. Apple Intelligence adds a short overview. You can insert or copy links.
 - **Haptics**: a crisp tick on touch-down for every key, a heavier tick for modifier keys, a light texture while swiping, detents on the cursor and backspace repeat, and a pulse on long-press. Five strength levels are in the app.
@@ -19,7 +20,8 @@ Requirements: iOS 26+. AI needs an Apple Intelligence iPhone (15 Pro or newer) w
 
 ## Notes and limits
 - "Siri" itself can't be called by third-party apps. What you get is the same Apple Intelligence model, through the Foundation Models framework. It's free and runs on-device.
-- The **Private Cloud** option (iOS 27, larger model, free with a quota) needs Apple's managed PCC entitlement on your developer account. Without it, Tactile falls back to on-device.
+- The **Private Cloud** model (iOS 27, larger, free with a quota) needs Apple's managed PCC entitlement. Without it FoundationModels crashes the process, so that code only compiles with `-D TACTILE_PCC` (add it to `OTHER_SWIFT_FLAGS` once you have the entitlement).
+- Debug builds of the app run one AI request at launch when started with `-aiSelfTest`, which is handy with `xcrun devicectl device process launch --console`.
 - Keyboards can't open Safari (Xcode requires extension-safe APIs), so link buttons copy or insert the URL instead.
 
 ## Layout

@@ -43,13 +43,28 @@ enum KeyLayout {
         "z": ["_"], "x": ["\""], "c": ["'", "ç"], "v": [":"], "b": [";"], "n": ["!", "ñ"], "m": ["?"],
     ]
 
-    static func rows(page: KeyPage, shift: ShiftState, needsGlobe: Bool, returnLabel: String?) -> [[KeySpec]] {
+    struct Options {
+        var needsGlobe = false
+        var returnLabel: String?
+        /// A dedicated 1–0 row above the letters.
+        var numberRow = false
+        /// Numbers/symbols on long-press (and their hints) for letter keys.
+        var longPressSymbols = true
+    }
+
+    static func rows(page: KeyPage, shift: ShiftState, options o: Options) -> [[KeySpec]] {
         let caps = shift != .off
+        let needsGlobe = o.needsGlobe, returnLabel = o.returnLabel
         func letters(_ s: String) -> [KeySpec] {
             s.map { ch in
-                KeySpec(action: .char(caps ? ch.uppercased() : String(ch)),
-                        label: caps ? ch.uppercased() : String(ch),
-                        alternates: (alternates[ch] ?? []).map { caps ? $0.uppercased() : $0 })
+                var alts = alternates[ch] ?? []
+                if !o.longPressSymbols || o.numberRow {
+                    // With a number row the digits are one tap away; without symbols only accents remain.
+                    alts = alts.filter { $0.first?.isLetter == true || (o.longPressSymbols && !$0.first!.isNumber) }
+                }
+                return KeySpec(action: .char(caps ? ch.uppercased() : String(ch)),
+                               label: caps ? ch.uppercased() : String(ch),
+                               alternates: alts.map { caps ? $0.uppercased() : $0 })
             }
         }
         func chars(_ s: [String]) -> [KeySpec] { s.map { KeySpec(action: .char($0), label: $0) } }
@@ -78,7 +93,8 @@ enum KeyLayout {
 
         switch page {
         case .letters:
-            return [
+            let digits = o.numberRow ? [chars(["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"])] : []
+            return digits + [
                 letters("qwertyuiop"),
                 letters("asdfghjkl"),
                 [KeySpec(action: .shift, symbol: shiftSymbol, width: 1.5)] + letters("zxcvbnm") + [backspace],

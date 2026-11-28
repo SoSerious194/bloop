@@ -12,6 +12,7 @@ struct TopBarView: View {
                 switch model.mode {
                 case .typing: suggestionRow
                 case .composing(let k), .showing(let k): fieldRow(k)
+                case .settings: settingsHeader
                 }
             }
             .frame(height: 46)
@@ -27,7 +28,7 @@ struct TopBarView: View {
     private var suggestionRow: some View {
         HStack(spacing: 0) {
             toolButton("sparkles", label: "Ask AI") { model.onOpen(.ask) }
-            if model.suggestions.isEmpty {
+            if model.suggestions.isEmpty || !model.showSuggestionStrip {
                 Spacer()
                 Text("Ask AI  ·  Search the web")
                     .font(.footnote)
@@ -48,20 +49,35 @@ struct TopBarView: View {
                 }
             }
             toolButton("magnifyingglass", label: "Search") { model.onOpen(.search) }
+            toolButton("gearshape", label: "Keyboard settings", width: 34, secondary: true) { model.onOpenSettings() }
         }
         .padding(.horizontal, 4)
+    }
+
+    private var settingsHeader: some View {
+        HStack {
+            Image(systemName: "gearshape.fill").foregroundStyle(model.theme.swiftUIAccent)
+            Text("Keyboard settings").font(.headline)
+            Spacer()
+            Button("Done") { model.onClose() }
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(model.theme.swiftUIAccent)
+                .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 16)
     }
 
     private var divider: some View {
         Rectangle().fill(model.theme.swiftUISecondary.opacity(0.35)).frame(width: 1, height: 22)
     }
 
-    private func toolButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
+    private func toolButton(_ symbol: String, label: String, width: CGFloat = 42, secondary: Bool = false,
+                            action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(model.theme.swiftUIAccent)
-                .frame(width: 44, height: 40)
+                .font(.system(size: secondary ? 15 : 17, weight: .semibold))
+                .foregroundStyle(secondary ? model.theme.swiftUISecondary : model.theme.swiftUIAccent)
+                .frame(width: width, height: 40)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -157,8 +173,32 @@ struct AssistantPanelView: View {
     @Bindable var model: AssistantModel
 
     var body: some View {
+        if model.mode == .settings {
+            settingsPanel
+        } else {
+            answerPanel
+        }
+    }
+
+    private var settingsPanel: some View {
+        Form {
+            if !model.hasFullAccess {
+                Text("Turn on Full Access (Settings → General → Keyboard → Keyboards → Tactile) so these settings are saved.")
+                    .font(.footnote)
+                    .foregroundStyle(.orange)
+            }
+            TactileSettingsSections(onChange: model.onSettingsChanged,
+                                    onHapticChange: { _ in Haptics.shared.key() })
+        }
+        .scrollContentBackground(.hidden)
+        .background(model.theme.swiftUIBackground)
+        .environment(\.colorScheme, model.theme.isDark ? .dark : .light)
+        .tint(model.theme.swiftUIAccent)
+    }
+
+    private var answerPanel: some View {
         let t = model.theme
-        VStack(spacing: 0) {
+        return VStack(spacing: 0) {
             if !model.hasFullAccess && model.kind == .search {
                 notice("Web search needs Full Access: Settings → General → Keyboard → Keyboards → Tactile → Allow Full Access.")
             }
