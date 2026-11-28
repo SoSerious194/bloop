@@ -17,11 +17,11 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/keyboard.png" width="19%" alt="Typing with suggestions and an emoji suggestion">
-  <img src="docs/screenshots/ai.png" width="19%" alt="Asking Apple Intelligence from the keyboard">
-  <img src="docs/screenshots/emoji.png" width="19%" alt="Emoji picker">
-  <img src="docs/screenshots/themes.png" width="19%" alt="Bloop gradient theme in dark mode">
-  <img src="docs/screenshots/app.png" width="19%" alt="The Bloop app">
+  <img src="docs/screenshots/keyboard.jpg" width="19%" alt="Typing with suggestions and an emoji suggestion">
+  <img src="docs/screenshots/ai.jpg" width="19%" alt="Asking Apple Intelligence from the keyboard">
+  <img src="docs/screenshots/emoji.jpg" width="19%" alt="Emoji picker">
+  <img src="docs/screenshots/themes.jpg" width="19%" alt="Bloop gradient theme in dark mode">
+  <img src="docs/screenshots/app.jpg" width="19%" alt="The Bloop app">
 </p>
 
 Bloop isn't on the App Store. You build it from this repo with Xcode and a free Apple ID; the steps are below.
@@ -105,7 +105,7 @@ Bloop isn't on the App Store. You build it from this repo with Xcode and a free 
 <details>
 <summary><b>📱 iPad and iPhone Duo</b></summary>
 
-<p align="center"><img src="docs/screenshots/duo-split.png" width="80%" alt="Split keyboard on the unfolded iPhone Duo"></p>
+<p align="center"><img src="docs/screenshots/duo-split.jpg" width="80%" alt="Split keyboard on the unfolded iPhone Duo"></p>
 
 - On wide keyboards (iPad, or the iPhone Duo unfolded), a **split key** moves the letters to the left and right edges so both thumbs reach everything. Bloop remembers your choice. It never shows on regular iPhones.
 - The app keeps its settings at a comfortable reading width on big screens, and follows folding, rotation and Stage Manager.
