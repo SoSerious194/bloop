@@ -39,6 +39,8 @@ targets:
       - Shared
       - path: Resources/lexicon.txt
         buildPhase: resources
+      - path: Resources/emoji.txt
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.tactilekb2q.Tactile.Keyboard

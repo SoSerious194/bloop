@@ -10,6 +10,7 @@ enum KeyAction: Equatable {
     case backspace
     case page(KeyPage)
     case globe
+    case emoji
     case space
     case ret
 }
@@ -50,6 +51,8 @@ enum KeyLayout {
         var numberRow = false
         /// Numbers/symbols on long-press (and their hints) for letter keys.
         var longPressSymbols = true
+        /// Gboard-style emoji key next to the comma.
+        var emojiKey = true
     }
 
     static func rows(page: KeyPage, shift: ShiftState, options o: Options) -> [[KeySpec]] {
@@ -81,9 +84,11 @@ enum KeyLayout {
         case .letters: bottom.append(KeySpec(action: .page(.numbers), label: "?123", width: 1.4))
         case .numbers, .symbols: bottom.append(KeySpec(action: .page(.letters), label: "ABC", width: 1.4))
         }
+        if o.emojiKey { bottom.append(KeySpec(action: .emoji, symbol: "face.smiling")) }
         bottom.append(KeySpec(action: .char(","), label: ",", alternates: [";", ":", "…"]))
         if needsGlobe { bottom.append(KeySpec(action: .globe, symbol: "globe", width: 1.1)) }
-        bottom.append(KeySpec(action: .space, label: "", width: needsGlobe ? 3.8 : 4.9))
+        let fixed: CGFloat = 1.4 + 1 + 1 + 1.7 + (needsGlobe ? 1.1 : 0) + (o.emojiKey ? 1 : 0)
+        bottom.append(KeySpec(action: .space, label: "", width: 10 - fixed))
         bottom.append(KeySpec(action: .char("."), label: ".", alternates: ["?", "!", "'", "\"", "-", "…"]))
         if let returnLabel {
             bottom.append(KeySpec(action: .ret, label: returnLabel, width: 1.7))

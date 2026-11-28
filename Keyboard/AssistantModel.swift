@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-enum AssistantKind: Equatable { case ask, search }
+enum AssistantKind: Equatable { case ask, search, emoji }
 
 /// A one-tap action on the text already in the field.
 struct QuickAction: Identifiable, Hashable {
@@ -38,6 +38,8 @@ final class AssistantModel {
         case showing(AssistantKind)
         /// Keyboard settings in place of the keys.
         case settings
+        /// The emoji picker in place of the keys.
+        case emoji
     }
 
     var mode: Mode = .typing
@@ -56,6 +58,10 @@ final class AssistantModel {
 
     var fieldHasText = false
     var showSuggestionStrip = true
+
+    // Emoji
+    var recentEmoji: [String] = []
+    var skinTone = 0
     var hasFullAccess = true
     var aiUnavailableReason: String?
     var theme: KeyboardTheme = .light
@@ -83,10 +89,14 @@ final class AssistantModel {
     var onOpenURL: (URL) -> Void = { _ in }
     var onOpenSettings: () -> Void = {}
     var onSettingsChanged: () -> Void = {}
+    var onInsertEmoji: (String) -> Void = { _ in }
+    var onEmojiBackspace: () -> Void = {}
+    var onEmojiSearch: () -> Void = {}
+    var onSkinTone: (Int) -> Void = { _ in }
 
     var kind: AssistantKind? {
         switch mode {
-        case .typing, .settings: nil
+        case .typing, .settings, .emoji: nil
         case .composing(let k), .showing(let k): k
         }
     }

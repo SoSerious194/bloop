@@ -7,8 +7,11 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		00712F54505A24F04093B867 /* emoji.txt in Resources */ = {isa = PBXBuildFile; fileRef = 46A7FF32A5F6676AC93FE4DE /* emoji.txt */; };
 		017FC4F255D5BD55863B9BAE /* Lexicon.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9757D7BBBE19B1DD532F8F1 /* Lexicon.swift */; };
+		0843F326AA2D0D694510D2E7 /* EmojiPanelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5551B5F906DDBC80283264A3 /* EmojiPanelView.swift */; };
 		171735E1DEBF8B9004BEF421 /* Settings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0221003D25D660BFA1B59BA6 /* Settings.swift */; };
+		220613824CBA01F83022EE3B /* EmojiStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D2E8C22FDB37CFAC85B3C62 /* EmojiStore.swift */; };
 		25698B1BE12304B4BF8A6ACD /* SwipeDecoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 743994B6234F1C55436D43B1 /* SwipeDecoder.swift */; };
 		3155D108F2152DDEA119D55D /* Haptics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77BEB4FFEBAAFAAC385F7477 /* Haptics.swift */; };
 		54CD7C56E1244AD1859BE190 /* BloopKeyboard.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 2DC0E4059C0AAB9B6808CC11 /* BloopKeyboard.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -60,7 +63,10 @@
 		0FE5DB3C69669DC794234E60 /* Bloop.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Bloop.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		1524DD5DAD71F0638F97E628 /* Bloop.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Bloop.entitlements; sourceTree = "<group>"; };
 		2DC0E4059C0AAB9B6808CC11 /* BloopKeyboard.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = BloopKeyboard.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		3D2E8C22FDB37CFAC85B3C62 /* EmojiStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmojiStore.swift; sourceTree = "<group>"; };
 		4604F681629CAF743597D6DA /* AIService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIService.swift; sourceTree = "<group>"; };
+		46A7FF32A5F6676AC93FE4DE /* emoji.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = emoji.txt; sourceTree = "<group>"; };
+		5551B5F906DDBC80283264A3 /* EmojiPanelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmojiPanelView.swift; sourceTree = "<group>"; };
 		743994B6234F1C55436D43B1 /* SwipeDecoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwipeDecoder.swift; sourceTree = "<group>"; };
 		77BEB4FFEBAAFAAC385F7477 /* Haptics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Haptics.swift; sourceTree = "<group>"; };
 		898F64AB1A56DA0301B15529 /* AssistantViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssistantViews.swift; sourceTree = "<group>"; };
@@ -86,6 +92,8 @@
 			children = (
 				9059B17D9C8717B577C536B4 /* AssistantModel.swift */,
 				898F64AB1A56DA0301B15529 /* AssistantViews.swift */,
+				5551B5F906DDBC80283264A3 /* EmojiPanelView.swift */,
+				3D2E8C22FDB37CFAC85B3C62 /* EmojiStore.swift */,
 				77BEB4FFEBAAFAAC385F7477 /* Haptics.swift */,
 				D11480B59BB5F360D0A40BDC /* Info.plist */,
 				C34AF8EF9CA78184B8DACDFE /* Keyboard.entitlements */,
@@ -133,6 +141,7 @@
 		A9A09069ADC284C260919BA7 /* Resources */ = {
 			isa = PBXGroup;
 			children = (
+				46A7FF32A5F6676AC93FE4DE /* emoji.txt */,
 				A4D7CF11B0F5EC94A9368557 /* lexicon.txt */,
 			);
 			path = Resources;
@@ -233,6 +242,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				00712F54505A24F04093B867 /* emoji.txt in Resources */,
 				6CB7DAC153A569445BDF771F /* lexicon.txt in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -247,6 +257,8 @@
 				ECDF24CEC36D857AA162587E /* AIService.swift in Sources */,
 				6988242A4C916E5A7557F0EA /* AssistantModel.swift in Sources */,
 				C2709E44EBC7C48365D540D7 /* AssistantViews.swift in Sources */,
+				0843F326AA2D0D694510D2E7 /* EmojiPanelView.swift in Sources */,
+				220613824CBA01F83022EE3B /* EmojiStore.swift in Sources */,
 				3155D108F2152DDEA119D55D /* Haptics.swift in Sources */,
 				B4802F6FB9285354DDB0F63A /* KeyLayout.swift in Sources */,
 				919B62D1C38B07D986F9B3EB /* KeyboardView.swift in Sources */,

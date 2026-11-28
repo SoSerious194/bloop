@@ -29,7 +29,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     private var isComposing: Bool { if case .composing = model.mode { true } else { false } }
     private var isShowing: Bool { if case .showing = model.mode { true } else { false } }
     /// A panel (answer, results or settings) is covering the keys.
-    private var isPanel: Bool { isShowing || model.mode == .settings }
+    private var isPanel: Bool { isShowing || model.mode == .settings || model.mode == .emoji }
 
     // MARK: Lifecycle
 
@@ -100,6 +100,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         keyboard.gestureDeleteEnabled = BloopSettings.gestureDelete
         keyboard.numberRow = BloopSettings.numberRow
         keyboard.longPressSymbols = BloopSettings.longPressSymbols
+        keyboard.emojiKey = BloopSettings.showEmojiKey
         model.showSuggestionStrip = BloopSettings.showSuggestionStrip
     }
 
@@ -161,6 +162,8 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
             keyboard.page = p
         case .globe:
             advanceToNextInputMode()
+        case .emoji:
+            openEmoji()
         }
     }
 
@@ -432,6 +435,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
 
     private func shouldAutoCapitalize() -> Bool {
         guard BloopSettings.autoCapitalize else { return false }
+        if case .composing(.emoji) = model.mode { return false }
         let ctx = contextBefore
         if !isComposing {
             switch proxy.autocapitalizationType ?? .sentences {
@@ -461,7 +465,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         view.backgroundColor = theme.background
         keyboard.needsGlobe = needsInputModeSwitchKey
         if let kind = model.kind, isComposing {
-            keyboard.returnLabel = kind == .ask ? "Ask" : "Search"
+            keyboard.returnLabel = kind == .ask ? "Ask" : kind == .emoji ? "Done" : "Search"
             keyboard.returnIsPrimary = true
         } else {
             let (label, primary) = returnKeyStyle(proxy.returnKeyType ?? .default)
@@ -487,7 +491,8 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     private func updateLayout() {
         let landscape = traitCollection.verticalSizeClass == .compact
         keyboard.rowHeight = (landscape ? 40 : 54) * BloopSettings.keyboardHeight.scale
-        let chips: CGFloat = (model.mode == .composing(.ask) && model.fieldHasText) ? 38 : 0
+        let chips: CGFloat = (model.mode == .composing(.ask) && model.fieldHasText) ? 38
+            : model.mode == .composing(.emoji) ? 46 : 0
         topBarHeight.constant = 46 + chips
         heightConstraint.constant = 46 + chips + keyboard.preferredHeight
         panel.view.isHidden = !isPanel
@@ -516,6 +521,27 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
             model.mode = .settings
             updateLayout()
         }
+        model.onInsertEmoji = { [weak self] in self?.insertEmoji($0) }
+        model.onEmojiBackspace = { [weak self] in
+            guard let self else { return }
+            Haptics.shared.modifier()
+            proxy.deleteBackward()
+            resetTransientState()
+        }
+        model.onEmojiSearch = { [weak self] in
+            guard let self else { return }
+            Haptics.shared.modifier()
+            model.query = ""
+            model.mode = .composing(.emoji)
+            setPage(.letters)
+            refreshAppearance()
+            updateShift(afterEdit: true)
+            updateLayout()
+        }
+        model.onSkinTone = { [weak self] tone in
+            self?.model.skinTone = tone
+            BloopSettings.emojiSkinTone = tone
+        }
         model.onSettingsChanged = { [weak self] in
             guard let self else { return }
             applySettings()
@@ -536,6 +562,41 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         model.onOpenURL = { [weak self] in self?.open($0) }
     }
 
+    // MARK: Emoji
+
+    private func openEmoji() {
+        aiTask?.cancel()
+        resetTransientState()
+        model.recentEmoji = EmojiStore.shared.recents
+        model.skinTone = BloopSettings.emojiSkinTone
+        model.query = ""
+        model.mode = .emoji
+        refreshAppearance()
+        updateLayout()
+    }
+
+    private func backToEmojiPanel() {
+        Haptics.shared.modifier()
+        model.query = ""
+        model.mode = .emoji
+        refreshAppearance()
+        updateLayout()
+    }
+
+    /// Emoji always go into the host text field, even while typing an emoji search.
+    private func insertEmoji(_ emoji: String) {
+        Haptics.shared.key()
+        if pendingAutoSpace, let last = proxy.documentContextBeforeInput?.last, !last.isWhitespace {
+            proxy.insertText(" ")
+        }
+        proxy.insertText(emoji)
+        resetTransientState()
+        EmojiStore.shared.noteUsed(emoji)
+        // Don't reshuffle the grid under the finger; recents refresh next time the panel opens.
+        if model.mode != .emoji { model.recentEmoji = EmojiStore.shared.recents }
+        model.fieldHasText = true
+    }
+
     private func openAssistant(_ kind: AssistantKind) {
         Haptics.shared.modifier()
         aiTask?.cancel()
@@ -552,6 +613,10 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     }
 
     private func closeAssistant() {
+        if case .composing(.emoji) = model.mode {
+            backToEmojiPanel()
+            return
+        }
         Haptics.shared.modifier()
         aiTask?.cancel()
         model.mode = .typing
@@ -563,6 +628,10 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     }
 
     private func submit() {
+        if case .composing(.emoji) = model.mode {
+            backToEmojiPanel()
+            return
+        }
         let q = model.query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let kind = model.kind, !q.isEmpty else { return }
         Haptics.shared.modifier()
@@ -574,6 +643,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         switch kind {
         case .ask: stream(.ask(q))
         case .search: search(q)
+        case .emoji: break
         }
     }
 

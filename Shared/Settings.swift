@@ -78,6 +78,7 @@ enum BloopSettings {
         static let swipeTicks = "swipeHapticTicks"
         // Preferences
         static let numberRow = "numberRow"
+        static let emojiKey = "showEmojiKey"
         static let popups = "keyPopups"
         static let longPressSymbols = "longPressSymbols"
         static let height = "keyboardHeight"
@@ -88,6 +89,8 @@ enum BloopSettings {
         // Data
         static let learned = "learnedWords"
         static let bigrams = "learnedBigrams"
+        static let recentEmoji = "recentEmoji"
+        static let skinTone = "emojiSkinTone"
     }
 
     private static func bool(_ key: String, _ fallback: Bool) -> Bool {
@@ -110,6 +113,7 @@ enum BloopSettings {
     static var swipeHapticTicks: Bool { get { bool(Key.swipeTicks, true) } set { defaults.set(newValue, forKey: Key.swipeTicks) } }
 
     static var numberRow: Bool { get { bool(Key.numberRow, false) } set { defaults.set(newValue, forKey: Key.numberRow) } }
+    static var showEmojiKey: Bool { get { bool(Key.emojiKey, true) } set { defaults.set(newValue, forKey: Key.emojiKey) } }
     static var keyPopups: Bool { get { bool(Key.popups, true) } set { defaults.set(newValue, forKey: Key.popups) } }
     static var longPressSymbols: Bool { get { bool(Key.longPressSymbols, true) } set { defaults.set(newValue, forKey: Key.longPressSymbols) } }
     static var keyboardHeight: KeyboardHeight {
@@ -139,6 +143,15 @@ enum BloopSettings {
     static var learnedWords: [String: Int] {
         get { defaults.dictionary(forKey: Key.learned) as? [String: Int] ?? [:] }
         set { defaults.set(newValue, forKey: Key.learned) }
+    }
+    static var recentEmoji: [String] {
+        get { defaults.stringArray(forKey: Key.recentEmoji) ?? [] }
+        set { defaults.set(newValue, forKey: Key.recentEmoji) }
+    }
+    /// 0 = default yellow, 1…5 = light → dark.
+    static var emojiSkinTone: Int {
+        get { defaults.integer(forKey: Key.skinTone) }
+        set { defaults.set(newValue, forKey: Key.skinTone) }
     }
     /// "previous word" → ("next word" → count), learned from what you type.
     static var learnedBigrams: [String: [String: Int]] {

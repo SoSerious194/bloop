@@ -37,6 +37,7 @@ struct BloopSettingsSections: View {
 
         Section {
             SettingToggle("Number row", key: K.numberRow, default: false, onChange: onChange)
+            SettingToggle("Show emoji key", key: K.emojiKey, default: true, onChange: onChange)
             SettingToggle("Long-press for symbols", key: K.longPressSymbols, default: true, onChange: onChange)
             SettingToggle("Popup on keypress", key: K.popups, default: true, onChange: onChange)
             Picker("Keyboard height", selection: $height) {

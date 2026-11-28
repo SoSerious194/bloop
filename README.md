@@ -5,6 +5,7 @@ A Gboard-style keyboard with glide typing, Apple Intelligence answers, quick web
 ## Features
 - **Glide typing**: swipe across letters. The decoder matches the finger path to every candidate word's ideal path, weighted by word frequency from a bundled 70k-word lexicon. Alternates show in the suggestion bar, and one backspace deletes a whole swiped word.
 - **Typing**: suggestions, next-word predictions (learned from what you type), autocorrect (backspace right after undoes it and learns the word), auto-caps, double-space for ".", long-press for accents and numbers, multi-finger rollover, drag the space bar to move the cursor, slide left from backspace to delete word by word (slide back to undo), and hold backspace to delete characters and then whole words.
+- **Emoji**: a 🙂 key next to the comma opens a Gboard-style picker with recents, category tabs, long-press skin tones (your pick becomes the default) and emoji search. You can turn the key off with "Show emoji key".
 - **Gboard-style settings**, in the app and on the keyboard (⚙︎ in the top bar): suggestion strip, next-word suggestions, auto-correction, auto-capitalization, double-space period, auto-space after punctuation, learn new words, glide typing / gesture trail / gesture delete / gesture cursor, number row, long-press symbols, key popups, keyboard height and haptic strength.
 - **✨ Ask AI**: type a question into the keyboard's own field. Apple's on-device Foundation Model answers in a second or two. You can then Insert it or Copy it. Quick actions (Fix grammar, Rewrite, Shorter, Formal, Friendly, Add emoji) work on what you've already typed and can replace it in place.
 - **🔍 Search**: free results from Wikipedia and DuckDuckGo Instant Answers, or full web results with an optional Brave Search API key. Apple Intelligence adds a short overview. You can insert or copy links.
@@ -28,5 +29,6 @@ Requirements: iOS 26+. AI needs an Apple Intelligence iPhone (15 Pro or newer) w
 - `Keyboard/`: the extension (`KeyboardViewController`, `KeyboardView` for touch and rendering, `SwipeDecoder`, `Lexicon`, `Haptics`, `Suggestions`, and the AI/search panel).
 - `Shared/`: settings (App Group), `AIService` (Foundation Models), `WebSearch`.
 - `App/`: setup guide, settings, haptics tester, AI test screen.
+- `Tools/gen_emoji.py` rebuilds `Resources/emoji.txt` from Unicode's `emoji-test.txt` (emoji up to version 17.0, the newest iOS reliably draws).
 - `Tools/gen_lexicon.swift` rebuilds `Resources/lexicon.txt` from macOS's spell-checker frequencies. `Tools/SwipeBench` is an offline glide-typing accuracy benchmark:
   `swiftc -O -o /tmp/bench Shared/Settings.swift Keyboard/Lexicon.swift Keyboard/SwipeDecoder.swift Tools/SwipeBench/main.swift && /tmp/bench 0.25`

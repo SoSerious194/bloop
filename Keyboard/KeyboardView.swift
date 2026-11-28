@@ -38,6 +38,7 @@ final class KeyboardView: UIView {
     var gestureDeleteEnabled = true
     var numberRow = false { didSet { if numberRow != oldValue { rebuild() } } }
     var longPressSymbols = true { didSet { if longPressSymbols != oldValue { rebuild() } } }
+    var emojiKey = true { didSet { if emojiKey != oldValue { rebuild() } } }
 
     // MARK: Layout constants
     /// Nominal row height; the actual height is spread evenly over the current page's rows.
@@ -109,7 +110,7 @@ final class KeyboardView: UIView {
         rows.flatMap { $0 }.forEach { $0.cap.removeFromSuperview() }
         let specs = KeyLayout.rows(page: page, shift: shift, options: .init(
             needsGlobe: needsGlobe, returnLabel: returnLabel,
-            numberRow: numberRow, longPressSymbols: longPressSymbols))
+            numberRow: numberRow, longPressSymbols: longPressSymbols, emojiKey: emojiKey))
         rows = specs.map { $0.map(Node.init) }
         for node in rows.flatMap({ $0 }) {
             node.cap.isUserInteractionEnabled = false
@@ -227,7 +228,7 @@ final class KeyboardView: UIView {
             Haptics.shared.modifier(at: p)
             delegate?.keyboardView(self, didTrigger: node.spec.action)
             info.consumed = true
-        case .space, .ret, .globe:
+        case .space, .ret, .globe, .emoji:
             Haptics.shared.modifier(at: p)
         }
     }

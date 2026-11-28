@@ -13,11 +13,15 @@ struct TopBarView: View {
                 case .typing: suggestionRow
                 case .composing(let k), .showing(let k): fieldRow(k)
                 case .settings: settingsHeader
+                case .emoji: emojiHeader
                 }
             }
             .frame(height: 46)
             if case .composing(.ask) = model.mode, model.fieldHasText {
                 chipsRow.frame(height: 38)
+            }
+            if case .composing(.emoji) = model.mode {
+                emojiResultsRow.frame(height: 46)
             }
         }
         .foregroundStyle(t.swiftUIText)
@@ -52,6 +56,46 @@ struct TopBarView: View {
             toolButton("gearshape", label: "Keyboard settings", width: 34, secondary: true) { model.onOpenSettings() }
         }
         .padding(.horizontal, 4)
+    }
+
+    private var emojiHeader: some View {
+        Button { model.onEmojiSearch() } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass").foregroundStyle(model.theme.swiftUIAccent)
+                Text("Search emoji").foregroundStyle(model.theme.swiftUISecondary)
+                Spacer()
+            }
+            .font(.system(size: 16))
+            .padding(.horizontal, 12)
+            .frame(height: 36)
+            .background(Capsule().fill(model.theme.swiftUIKey))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 10)
+    }
+
+    private var emojiResultsRow: some View {
+        let results = EmojiStore.shared.search(model.query)
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 2) {
+                if results.isEmpty {
+                    Text(model.query.isEmpty ? "Type to search emoji" : "No emoji found")
+                        .font(.footnote)
+                        .foregroundStyle(model.theme.swiftUISecondary)
+                        .padding(.horizontal, 12)
+                }
+                ForEach(results, id: \.emoji) { item in
+                    let shown = EmojiStore.shared.display(item, tone: model.skinTone)
+                    Button { model.onInsertEmoji(shown) } label: {
+                        Text(shown).font(.system(size: 28)).frame(width: 44, height: 44)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(item.name)
+                }
+            }
+            .padding(.horizontal, 6)
+        }
     }
 
     private var settingsHeader: some View {
@@ -101,7 +145,7 @@ struct TopBarView: View {
                     Image(systemName: kind == .ask ? "sparkles" : "magnifyingglass")
                         .foregroundStyle(model.theme.swiftUIAccent)
                     if model.query.isEmpty {
-                        Text(kind == .ask ? "Ask anything…" : "Search the web…")
+                        Text(kind == .ask ? "Ask anything…" : kind == .emoji ? "Search emoji" : "Search the web…")
                             .foregroundStyle(model.theme.swiftUISecondary)
                         if composing { Caret(color: model.theme.swiftUIAccent) }
                     } else {
@@ -175,6 +219,8 @@ struct AssistantPanelView: View {
     var body: some View {
         if model.mode == .settings {
             settingsPanel
+        } else if model.mode == .emoji {
+            EmojiPanelView(model: model)
         } else {
             answerPanel
         }
