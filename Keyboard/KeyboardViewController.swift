@@ -125,6 +125,13 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         keyboard.longPressSymbols = BloopSettings.longPressSymbols
         keyboard.emojiKey = BloopSettings.showEmojiKey
         model.showSuggestionStrip = BloopSettings.showSuggestionStrip
+        // Seamless: in chat apps whose message bar is attached to the keyboard (WhatsApp,
+        // Instagram…) iOS adds ~16 pt of panel above us; plain text boxes don't, and a keyboard
+        // can't tell which (its view, window and containers report identical frames). The bar is
+        // tuned for chat apps: ~24 pt above the icons and ~18 pt below (measured on device).
+        let seamless = BloopSettings.seamlessBackground
+        model.barHeight = seamless ? 32 : 46
+        model.barLift = 0
     }
 
     override func traitCollectionDidChange(_ previous: UITraitCollection?) {
@@ -558,8 +565,8 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
             : (model.mode == .composing(.emoji) || model.mode == .composing(.language)) ? 46
             : model.mode == .composing(.gif) ? 96
             : isTranslating ? 38 + (model.translateError == nil ? 0 : 28) + (model.downloadOffer == nil ? 0 : 40) : 0
-        topBarHeight.constant = 46 + chips
-        heightConstraint.constant = 46 + chips + keyboard.preferredHeight
+        topBarHeight.constant = model.barHeight + chips
+        heightConstraint.constant = model.barHeight + chips + keyboard.preferredHeight
         panel.view.isHidden = !isPanel
         keyboard.isHidden = isPanel
         keyboard.setNeedsLayout()

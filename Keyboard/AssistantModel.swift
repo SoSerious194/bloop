@@ -112,6 +112,12 @@ final class AssistantModel {
 
     var fieldHasText = false
     var showSuggestionStrip = true
+    /// Height of the main top-bar row. Shorter when Seamless background is on: iOS's own
+    /// panel already adds ~17 pt above the keyboard, so less of our own space is needed.
+    var barHeight: CGFloat = 46
+    /// Extra space above the row's content, to even out the gap above the icons with the gap
+    /// between them and the first row of keys (which starts ~9.5 pt below the bar).
+    var barLift: CGFloat = 0
     /// The arrow in the top bar was tapped: show the tools instead of suggestions.
     var toolbarExpanded = false
 

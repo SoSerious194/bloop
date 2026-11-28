@@ -20,7 +20,8 @@ struct TopBarView: View {
                 case .gif: gifHeader
                 }
             }
-            .frame(height: 46)
+            .padding(.top, model.barLift)
+            .frame(height: model.barHeight)
             if case .composing(let kind) = model.mode, kind == .ask || kind == .search {
                 composeAuxRow(kind).frame(height: 38)
             }
