@@ -145,15 +145,21 @@ struct TopBarView: View {
                     Image(systemName: kind == .ask ? "sparkles" : "magnifyingglass")
                         .foregroundStyle(model.theme.swiftUIAccent)
                     if model.query.isEmpty {
-                        Text(kind == .ask ? "Ask anything…" : kind == .emoji ? "Search emoji" : "Search the web…")
-                            .foregroundStyle(model.theme.swiftUISecondary)
-                        if composing { Caret(color: model.theme.swiftUIAccent) }
+                        // Like a real text field: the cursor sits at the start, over the placeholder.
+                        ZStack(alignment: .leading) {
+                            Text(kind == .ask ? "Ask anything…" : kind == .emoji ? "Search emoji" : "Search the web…")
+                                .foregroundStyle(model.theme.swiftUISecondary)
+                            if composing { Caret(color: model.theme.swiftUIAccent).offset(x: -1) }
+                        }
                     } else {
-                        // Show the end of long queries, like a real text field.
-                        Text(model.query)
-                            .lineLimit(1)
-                            .truncationMode(.head)
-                        if composing { Caret(color: model.theme.swiftUIAccent) }
+                        // Cursor hugs the last character (no stack spacing). Trailing spaces are made
+                        // non-breaking so they still take up room and the cursor moves past them.
+                        HStack(spacing: 0) {
+                            Text(Self.displayText(model.query))
+                                .lineLimit(1)
+                                .truncationMode(.head)   // show the end of long queries
+                            if composing { Caret(color: model.theme.swiftUIAccent).padding(.leading, 1) }
+                        }
                     }
                     Spacer(minLength: 0)
                 }
@@ -176,6 +182,13 @@ struct TopBarView: View {
             .accessibilityLabel(composing ? "Submit" : "Edit")
         }
         .padding(.horizontal, 6)
+    }
+
+    /// SwiftUI drops trailing spaces when measuring text; non-breaking spaces keep their width.
+    static func displayText(_ s: String) -> String {
+        let trailing = s.reversed().prefix { $0 == " " }.count
+        guard trailing > 0 else { return s }
+        return s.dropLast(trailing) + String(repeating: "\u{00A0}", count: trailing)
     }
 
     private var chipsRow: some View {
