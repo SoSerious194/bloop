@@ -12,15 +12,15 @@ A Gboard-style keyboard with glide typing, Apple Intelligence answers, quick web
 
 ## Run it on your iPhone
 1. `brew install xcodegen` (already installed here), then `xcodegen generate` in this folder.
-2. Open `Tactile.xcodeproj` and set your **Team** on both targets (or set `DEVELOPMENT_TEAM` in `project.yml`). If Xcode complains, change the bundle IDs and the App Group `group.com.tactilekb2q.Tactile` to your own; the App Group is also in `Shared/Settings.swift`.
-3. Run the **Tactile** scheme on your iPhone. The Xcode project and targets keep the internal name `Tactile`.
+2. Open `Bloop.xcodeproj` and set your **Team** on both targets (or set `DEVELOPMENT_TEAM` in `project.yml`). If Xcode complains, change the bundle IDs and the App Group `group.com.tactilekb2q.Tactile` to your own; the App Group is also in `Shared/Settings.swift`.
+3. Run the **Bloop** scheme on your iPhone.
 4. Go to Settings → General → Keyboard → Keyboards → Add New Keyboard → **Bloop**, then turn on **Allow Full Access**. iOS only lets a keyboard use haptics and the network with Full Access.
 
 Requirements: iOS 26+. AI needs an Apple Intelligence iPhone (15 Pro or newer) with Apple Intelligence turned on.
 
 ## Notes and limits
 - "Siri" itself can't be called by third-party apps. What you get is the same Apple Intelligence model, through the Foundation Models framework. It's free and runs on-device.
-- The **Private Cloud** model (iOS 27, larger, free with a quota) needs Apple's managed PCC entitlement. Without it FoundationModels crashes the process, so that code only compiles with `-D TACTILE_PCC` (add it to `OTHER_SWIFT_FLAGS` once you have the entitlement).
+- The **Private Cloud** model (iOS 27, larger, free with a quota) needs Apple's managed PCC entitlement. Without it FoundationModels crashes the process, so that code only compiles with `-D BLOOP_PCC` (add it to `OTHER_SWIFT_FLAGS` once you have the entitlement).
 - Debug builds of the app run one AI request at launch when started with `-aiSelfTest`, which is handy with `xcrun devicectl device process launch --console`.
 - Keyboards can't open Safari (Xcode requires extension-safe APIs), so link buttons copy or insert the URL instead.
 

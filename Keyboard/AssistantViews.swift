@@ -187,7 +187,7 @@ struct AssistantPanelView: View {
                     .font(.footnote)
                     .foregroundStyle(.orange)
             }
-            TactileSettingsSections(onChange: model.onSettingsChanged,
+            BloopSettingsSections(onChange: model.onSettingsChanged,
                                     onHapticChange: { _ in Haptics.shared.key() })
         }
         .scrollContentBackground(.hidden)

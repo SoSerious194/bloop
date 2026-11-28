@@ -27,7 +27,7 @@ enum AIModelChoice: String, CaseIterable, Identifiable, Sendable {
 
     /// True only in builds signed with the Private Cloud Compute entitlement.
     static var privateCloudSupported: Bool {
-        #if TACTILE_PCC
+        #if BLOOP_PCC
         true
         #else
         false
@@ -57,7 +57,7 @@ enum KeyboardHeight: String, CaseIterable, Identifiable, Sendable {
 
 /// Settings shared between the app and the keyboard through the App Group.
 /// Key names are public so the app can bind to them with `@AppStorage`.
-enum TactileSettings {
+enum BloopSettings {
     static let appGroup = "group.com.tactilekb2q.Tactile"
     nonisolated(unsafe) static let defaults: UserDefaults = UserDefaults(suiteName: appGroup) ?? .standard
 
@@ -122,7 +122,7 @@ enum TactileSettings {
     }
 
     /// Private Cloud is only honoured when the build carries Apple's PCC entitlement
-    /// (compile with `-D TACTILE_PCC`). Without it FoundationModels traps, so we never use it.
+    /// (compile with `-D BLOOP_PCC`). Without it FoundationModels traps, so we never use it.
     static var aiModel: AIModelChoice {
         get {
             guard AIModelChoice.privateCloudSupported else { return .onDevice }

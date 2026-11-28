@@ -2,13 +2,13 @@ import SwiftUI
 
 /// Gboard-style settings, shared by the companion app and the keyboard's ⚙︎ panel.
 /// Values live in the App Group so both sides see the same thing.
-struct TactileSettingsSections: View {
-    typealias K = TactileSettings.Key
+struct BloopSettingsSections: View {
+    typealias K = BloopSettings.Key
     var onChange: () -> Void = {}
     var onHapticChange: (HapticStrength) -> Void = { _ in }
 
-    @AppStorage(K.haptics, store: TactileSettings.defaults) private var haptics = HapticStrength.medium.rawValue
-    @AppStorage(K.height, store: TactileSettings.defaults) private var height = KeyboardHeight.normal.rawValue
+    @AppStorage(K.haptics, store: BloopSettings.defaults) private var haptics = HapticStrength.medium.rawValue
+    @AppStorage(K.height, store: BloopSettings.defaults) private var height = KeyboardHeight.normal.rawValue
 
     var body: some View {
         Section {
@@ -74,7 +74,7 @@ private struct SettingToggle: View {
         self.title = title
         self.subtitle = subtitle
         self.onChange = onChange
-        _value = AppStorage(wrappedValue: fallback, key, store: TactileSettings.defaults)
+        _value = AppStorage(wrappedValue: fallback, key, store: BloopSettings.defaults)
     }
 
     var body: some View {

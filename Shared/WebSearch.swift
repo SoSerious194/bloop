@@ -31,7 +31,7 @@ enum WebSearch {
     }()
 
     static func search(_ query: String) async throws -> [SearchResult] {
-        let key = TactileSettings.braveSearchKey
+        let key = BloopSettings.braveSearchKey
         if !key.isEmpty, let brave = try? await brave(query, key: key), !brave.isEmpty {
             return brave
         }

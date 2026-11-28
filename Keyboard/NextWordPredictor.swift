@@ -8,7 +8,7 @@ import Foundation
 final class NextWordPredictor {
     static let shared = NextWordPredictor()
 
-    private var learned: [String: [String: Int]] = TactileSettings.learnedBigrams
+    private var learned: [String: [String: Int]] = BloopSettings.learnedBigrams
     private var pendingWrites = 0
 
     /// "<s>" is the start of a sentence.
@@ -150,7 +150,7 @@ final class NextWordPredictor {
 
     /// Records the word just committed after its previous word.
     func learn(context: String) {
-        guard TactileSettings.learnNewWords else { return }
+        guard BloopSettings.learnNewWords else { return }
         let words = Self.words(in: context)
         guard let word = words.last, word.count < 30 else { return }
         let normalized = context.replacingOccurrences(of: "’", with: "'")
@@ -169,7 +169,7 @@ final class NextWordPredictor {
         if learned.count > 3000 {   // keep the store small
             learned = learned.filter { $0.value.values.reduce(0, +) > 1 }
         }
-        TactileSettings.learnedBigrams = learned
+        BloopSettings.learnedBigrams = learned
         pendingWrites = 0
     }
 

@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main
-struct TactileApp: App {
+struct BloopApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
@@ -13,7 +13,7 @@ struct TactileApp: App {
     private static func selfTestIfRequested() async {
         #if DEBUG
         guard ProcessInfo.processInfo.arguments.contains("-aiSelfTest") else { return }
-        print("[selftest] model setting:", TactileSettings.aiModel.rawValue,
+        print("[selftest] model setting:", BloopSettings.aiModel.rawValue,
               "on-device reason:", AIService.onDeviceUnavailableReason ?? "available")
         do {
             for try await partial in AIService.stream(.ask("What's the capital of France?")) {
@@ -28,11 +28,11 @@ struct TactileApp: App {
 }
 
 struct ContentView: View {
-    @AppStorage("aiModel", store: TactileSettings.defaults) private var aiModel = AIModelChoice.onDevice.rawValue
-    @AppStorage("braveSearchKey", store: TactileSettings.defaults) private var braveKey = ""
+    @AppStorage("aiModel", store: BloopSettings.defaults) private var aiModel = AIModelChoice.onDevice.rawValue
+    @AppStorage("braveSearchKey", store: BloopSettings.defaults) private var braveKey = ""
 
     @State private var tryText = ""
-    @State private var learnedCount = TactileSettings.learnedWords.count
+    @State private var learnedCount = BloopSettings.learnedWords.count
     @Environment(\.openURL) private var openURL
 
     var body: some View {
@@ -43,14 +43,14 @@ struct ContentView: View {
                     TextField("Tap here, then switch to Bloop with 🌐", text: $tryText, axis: .vertical)
                         .lineLimit(3...6)
                 }
-                TactileSettingsSections(onHapticChange: { HapticPreview.play($0) })
+                BloopSettingsSections(onHapticChange: { HapticPreview.play($0) })
                 aiSection
                 searchSection
                 Section {
                     LabeledContent("Learned words", value: "\(learnedCount)")
                     Button("Forget learned words & predictions", role: .destructive) {
-                        TactileSettings.learnedWords = [:]
-                        TactileSettings.learnedBigrams = [:]
+                        BloopSettings.learnedWords = [:]
+                        BloopSettings.learnedBigrams = [:]
                         learnedCount = 0
                     }
                 } header: {

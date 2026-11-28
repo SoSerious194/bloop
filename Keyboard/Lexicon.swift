@@ -26,7 +26,7 @@ final class Lexicon: @unchecked Sendable {
            let text = try? String(contentsOf: url, encoding: .utf8) {
             load(text: text)
         }
-        for (word, count) in TactileSettings.learnedWords {
+        for (word, count) in BloopSettings.learnedWords {
             insert(word: word, score: Self.learnedScore(count))
         }
         isLoaded = true
@@ -95,13 +95,13 @@ final class Lexicon: @unchecked Sendable {
     func learn(_ word: String) {
         let w = word.trimmingCharacters(in: .punctuationCharacters)
         guard w.count >= 2, w.count <= 24 else { return }
-        var learned = TactileSettings.learnedWords
+        var learned = BloopSettings.learnedWords
         let k = w
         learned[k, default: 0] += 1
         if learned.count > 2000 {             // keep the store small
             learned = learned.filter { $0.value > 1 }
         }
-        TactileSettings.learnedWords = learned
+        BloopSettings.learnedWords = learned
         lock.lock(); insert(word: k, score: Self.learnedScore(learned[k] ?? 1)); lock.unlock()
     }
 }

@@ -93,14 +93,14 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     /// Pushes the shared settings into the key view, haptics and top bar.
     private func applySettings() {
         Haptics.shared.configure(for: view)
-        keyboard.swipeEnabled = TactileSettings.swipeTyping
-        keyboard.popupsEnabled = TactileSettings.keyPopups
-        keyboard.showTrail = TactileSettings.showGestureTrail
-        keyboard.cursorGestureEnabled = TactileSettings.gestureCursor
-        keyboard.gestureDeleteEnabled = TactileSettings.gestureDelete
-        keyboard.numberRow = TactileSettings.numberRow
-        keyboard.longPressSymbols = TactileSettings.longPressSymbols
-        model.showSuggestionStrip = TactileSettings.showSuggestionStrip
+        keyboard.swipeEnabled = BloopSettings.swipeTyping
+        keyboard.popupsEnabled = BloopSettings.keyPopups
+        keyboard.showTrail = BloopSettings.showGestureTrail
+        keyboard.cursorGestureEnabled = BloopSettings.gestureCursor
+        keyboard.gestureDeleteEnabled = BloopSettings.gestureDelete
+        keyboard.numberRow = BloopSettings.numberRow
+        keyboard.longPressSymbols = BloopSettings.longPressSymbols
+        model.showSuggestionStrip = BloopSettings.showSuggestionStrip
     }
 
     override func traitCollectionDidChange(_ previous: UITraitCollection?) {
@@ -259,7 +259,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     }
 
     private var autoSpaceAfterPunctuationAllowed: Bool {
-        guard TactileSettings.autoSpaceAfterPunctuation, !isComposing else { return false }
+        guard BloopSettings.autoSpaceAfterPunctuation, !isComposing else { return false }
         switch proxy.keyboardType ?? .default {
         case .URL, .emailAddress, .webSearch, .numbersAndPunctuation, .decimalPad, .numberPad, .twitter: return false
         default: return true
@@ -268,7 +268,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
 
     /// Teaches the next-word predictor the word just finished (host field only).
     private func learnLastWord() {
-        guard !isComposing, TactileSettings.nextWordSuggestions else { return }
+        guard !isComposing, BloopSettings.nextWordSuggestions else { return }
         NextWordPredictor.shared.learn(context: contextBefore)
     }
 
@@ -276,7 +276,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         let now = CACurrentMediaTime()
         defer { if page != .letters { setPage(.letters) } }
         // Double-space → ". "
-        if TactileSettings.doubleSpacePeriod, now - lastSpaceTime < 0.45,
+        if BloopSettings.doubleSpacePeriod, now - lastSpaceTime < 0.45,
            contextBefore.hasSuffix(" "), let prev = contextBefore.dropLast().last, prev.isLetter || prev.isNumber {
             deleteBackward()
             insert(". ")
@@ -303,7 +303,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     /// Ends the current word with `trailing`, autocorrecting it if needed.
     private func commitWord(trailing: String) {
         let word = currentWord()
-        if TactileSettings.autocorrect, !word.isEmpty, let fix = engine.autocorrection(for: word), fix != word {
+        if BloopSettings.autocorrect, !word.isEmpty, let fix = engine.autocorrection(for: word), fix != word {
             deleteBackward(word.count)
             insert(fix + trailing)
             lastCorrection = (word, fix, trailing)
@@ -317,7 +317,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         if let c = lastCorrection, contextBefore.hasSuffix(c.corrected + c.trailing) {
             deleteBackward(c.corrected.count + c.trailing.count)
             insert(c.original)
-            if TactileSettings.learnNewWords { Lexicon.shared.learn(c.original) }  // don't "fix" this word again
+            if BloopSettings.learnNewWords { Lexicon.shared.learn(c.original) }  // don't "fix" this word again
             lastCorrection = nil
             refreshAfterEdit()
             return
@@ -383,7 +383,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         deleteBackward(word.count)
         if word.isEmpty, let last = contextBefore.last, !last.isWhitespace { insert(" ") }
         insert(s.text + " ")
-        if s.isLiteral, TactileSettings.learnNewWords { Lexicon.shared.learn(s.text) }
+        if s.isLiteral, BloopSettings.learnNewWords { Lexicon.shared.learn(s.text) }
         learnLastWord()
         autoSpaceInserted = true
         pendingAutoSpace = false
@@ -405,7 +405,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
             let word = currentWord()
             if !word.isEmpty {
                 model.suggestions = engine.suggestions(for: word)
-            } else if TactileSettings.nextWordSuggestions, !isComposing,
+            } else if BloopSettings.nextWordSuggestions, !isComposing,
                       contextBefore.last.map({ $0.isWhitespace }) ?? true {
                 let next = NextWordPredictor.shared.predictions(after: contextBefore)
                 let cased = next.map { shouldAutoCapitalize() ? $0.prefix(1).uppercased() + $0.dropFirst() : $0 }
@@ -431,7 +431,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     }
 
     private func shouldAutoCapitalize() -> Bool {
-        guard TactileSettings.autoCapitalize else { return false }
+        guard BloopSettings.autoCapitalize else { return false }
         let ctx = contextBefore
         if !isComposing {
             switch proxy.autocapitalizationType ?? .sentences {
@@ -486,7 +486,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
 
     private func updateLayout() {
         let landscape = traitCollection.verticalSizeClass == .compact
-        keyboard.rowHeight = (landscape ? 40 : 54) * TactileSettings.keyboardHeight.scale
+        keyboard.rowHeight = (landscape ? 40 : 54) * BloopSettings.keyboardHeight.scale
         let chips: CGFloat = (model.mode == .composing(.ask) && model.fieldHasText) ? 38 : 0
         topBarHeight.constant = 46 + chips
         heightConstraint.constant = 46 + chips + keyboard.preferredHeight
@@ -625,7 +625,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
                 self.model.results = results
                 self.model.isWorking = false
                 Haptics.shared.success()
-                guard AIService.onDeviceUnavailableReason == nil || TactileSettings.aiModel == .privateCloud else { return }
+                guard AIService.onDeviceUnavailableReason == nil || BloopSettings.aiModel == .privateCloud else { return }
                 self.model.isSummarizing = true
                 for try await partial in AIService.stream(.summarize(query: q, sources: results)) {
                     self.model.summary = partial

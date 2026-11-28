@@ -25,8 +25,8 @@ final class Haptics {
     /// Re-reads settings and rebuilds the generators for `view`.
     func configure(for view: UIView) {
         self.view = view
-        strength = TactileSettings.hapticStrength
-        swipeTicksEnabled = TactileSettings.swipeHapticTicks
+        strength = BloopSettings.hapticStrength
+        swipeTicksEnabled = BloopSettings.swipeHapticTicks
         let (keyStyle, modStyle) = styles
         keyGen = UIImpactFeedbackGenerator(style: keyStyle, view: view)
         modifierGen = UIImpactFeedbackGenerator(style: modStyle, view: view)
