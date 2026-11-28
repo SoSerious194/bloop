@@ -129,11 +129,6 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         // Instagram…) iOS adds ~16 pt of panel above us; plain text boxes don't, and a keyboard
         // can't tell which (its view, window and containers report identical frames). The bar is
         // tuned for chat apps: ~24 pt above the icons and ~18 pt below (measured on device).
-        // Seamless off: our painted background starts at our own top edge, so spacing is evened
-        // out inside it: a 38 pt bar with the icons 9.5 pt lower gives ~16 pt above and below.
-        let seamless = BloopSettings.seamlessBackground
-        model.barHeight = seamless ? 32 : 38
-        model.barLift = seamless ? 0 : 9.5
     }
 
     override func traitCollectionDidChange(_ previous: UITraitCollection?) {
@@ -557,6 +552,16 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         // Off: paint the theme's background (iOS's strip then shows above it).
         backgroundLayer.isHidden = seamless
         view.backgroundColor = .clear
+        // Bar size follows the same setting at the same moment (it can change while we're loaded).
+        // Seamless: 32 pt, centred, tuned for the ~16 pt of panel iOS often adds above us.
+        // Off: our painted area starts at our top edge; 38 pt with icons 9.5 pt lower gives
+        // ~16 pt above and below inside it (measured on device).
+        let (barHeight, barLift): (CGFloat, CGFloat) = seamless ? (32, 0) : (38, 9.5)
+        if model.barHeight != barHeight || model.barLift != barLift {
+            model.barHeight = barHeight
+            model.barLift = barLift
+            if heightConstraint != nil { updateLayout() }
+        }
         keyboard.keyBorders = BloopSettings.keyBorders
         keyboard.needsGlobe = needsInputModeSwitchKey
         if let kind = model.kind, isComposing {
