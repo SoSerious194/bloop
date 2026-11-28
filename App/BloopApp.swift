@@ -1,3 +1,4 @@
+import FoundationModels
 import SwiftUI
 import Translation
 
@@ -13,14 +14,25 @@ struct BloopApp: App {
     /// Debug aid: launch with `-aiSelfTest` to run one AI request and log the result.
     private static func selfTestIfRequested() async {
         #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-languagesSelfTest") {
+            let apple = await TranslateService.appleTranslationCodes().sorted()
+            print("[selftest] translation languages (\(apple.count)):", apple.joined(separator: " "))
+            let ai = SystemLanguageModel.default.supportedLanguages.map(\.minimalIdentifier).sorted()
+            print("[selftest] apple intelligence languages (\(ai.count)):", ai.joined(separator: " "))
+            for t in ["hi", "ok", "hello", "good morning", "see you", "hola", "merci", "ciao amico", "Ich bin müde", "hello how are you", "Hello, how are you today?", "can you send me the file", "Bonjour, comment ça va ?", "नमस्ते आप कैसे हैं"] {
+                print("[selftest] detect:", t, "→", TranslateService.detect(t))
+            }
+            return
+        }
         if ProcessInfo.processInfo.arguments.contains("-translateSelfTest") {
-            let target = BloopSettings.translateTarget.isEmpty ? "hi" : BloopSettings.translateTarget
-            do {
-                let r = try await TranslateService.translate("Hello, how are you today?", from: "",
-                                                             to: target, hasFullAccess: true)
-                print("[selftest] translate:", r.detectedSource, "→", target, ":", r.text)
-            } catch {
-                print("[selftest] translate error:", error.localizedDescription)
+            for target in ["hi", "ta", "es"] {
+                do {
+                    let r = try await TranslateService.translate("Hello, how are you today?", from: "",
+                                                                 to: target, hasFullAccess: true)
+                    print("[selftest] translate:", r.detectedSource, "→", target, ":", r.text)
+                } catch {
+                    print("[selftest] translate error:", target, error.localizedDescription)
+                }
             }
             return
         }
@@ -220,7 +232,12 @@ struct TranslateSection: View {
                 Text("Choose…").tag("")
                 ForEach(TranslateService.available) { Text($0.name).tag($0.id) }
             }
-            if googleKey.isEmpty, !target.isEmpty {
+            if googleKey.isEmpty, !target.isEmpty,
+               !TranslateService.isOffline(target) || !TranslateService.isOffline(downloadSource) {
+                Label("\(TranslateService.name(target)) is translated by Apple Intelligence (beta)",
+                      systemImage: "sparkles")
+                    .foregroundStyle(.secondary)
+            } else if googleKey.isEmpty, !target.isEmpty {
                 switch status {
                 case .installed?:
                     Label("\(TranslateService.name(downloadSource)) → \(TranslateService.name(target)) works offline",
@@ -234,7 +251,7 @@ struct TranslateSection: View {
                               systemImage: "arrow.down.circle")
                     }
                 case .unsupported?:
-                    Label("Apple can't translate this pair. Add a Google key below.", systemImage: "exclamationmark.triangle")
+                    Label("Apple can't translate this pair offline; Apple Intelligence will (beta).", systemImage: "sparkles")
                         .foregroundStyle(.orange)
                 case nil:
                     ProgressView()
@@ -248,7 +265,7 @@ struct TranslateSection: View {
         } header: {
             Text("Translate")
         } footer: {
-            Text("Tap the translate button on the keyboard, type in any language, and the translation appears as you type. Translation runs on-device with Apple's engine, so it's free and private once the languages are downloaded. With a Google Cloud API key, Bloop uses Google Translate instead (more languages; Google bills your Cloud account and the text goes to Google).")
+            Text("Tap the translate button on the keyboard, type in any language, and the translation appears as you type. Offline languages use Apple's translator: free and private once downloaded. Beta languages are translated by Apple Intelligence on-device; quality varies. With a Google Cloud API key, Bloop uses Google Translate for everything (Google bills your Cloud account and the text goes to Google).")
         }
         .task(id: "\(downloadSource)>\(target)") { await refreshStatus() }
         .translationTask(downloadConfig) { session in

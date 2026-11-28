@@ -2,13 +2,15 @@ import Foundation
 import FoundationModels
 import NaturalLanguage
 import Translation
+import UIKit
 
 struct TranslateLanguage: Identifiable, Hashable, Sendable {
     /// BCP-47 code ("hi", "zh-Hans", "pt-BR").
     let id: String
     let name: String
-    /// Only Google Cloud Translation offers it (Apple's engine doesn't).
-    let googleOnly: Bool
+    /// Apple's on-device translator handles it (offline once downloaded).
+    /// Otherwise it's translated by Apple Intelligence (beta) or Google, if you added a key.
+    let offline: Bool
 }
 
 enum TranslateError: LocalizedError {
@@ -34,40 +36,88 @@ enum TranslateError: LocalizedError {
 /// 3. Apple Intelligence as a fallback when the language pack isn't downloaded yet.
 @MainActor
 enum TranslateService {
+    /// What Apple's translator supports (checked on iOS 27.2: 26 languages).
+    static let appleCodes: Set<String> = [
+        "ar", "da", "de", "en", "es", "fi", "fr", "he", "hi", "id", "it", "ja", "ko", "ms", "nb", "nl",
+        "pl", "pt-BR", "pt-PT", "ru", "sv", "th", "tr", "uk", "vi", "zh-Hans", "zh-Hant",
+    ]
+    /// More languages, translated by Apple Intelligence (beta quality) or Google.
+    private static let extraCodes = [
+        "af", "am", "az", "be", "bg", "bn", "bs", "ca", "cs", "cy", "el", "et", "eu", "fa", "fil", "ga",
+        "gl", "gu", "ha", "hr", "hu", "hy", "is", "ka", "kk", "km", "kn", "ky", "lo", "lt", "lv", "mk",
+        "ml", "mn", "mr", "my", "ne", "pa", "ps", "ro", "si", "sk", "sl", "so", "sq", "sr", "sw", "ta",
+        "te", "tg", "ur", "uz", "xh", "yo", "zu",
+    ]
+
     static let languages: [TranslateLanguage] = {
-        let apple = ["ar", "zh-Hans", "zh-Hant", "nl", "en", "fr", "de", "hi", "id", "it", "ja", "ko",
-                     "pl", "pt-BR", "ru", "es", "th", "tr", "uk", "vi"]
-        let googleExtra = ["bn", "gu", "kn", "ml", "mr", "ne", "pa", "ta", "te", "ur", "fa", "he", "el",
-                           "sv", "da", "no", "fi", "cs", "ro", "hu", "ms", "fil", "sw"]
-        func name(_ code: String) -> String {
-            Locale.current.localizedString(forIdentifier: code) ?? code
-        }
-        return (apple.map { TranslateLanguage(id: $0, name: name($0), googleOnly: false) }
-            + googleExtra.map { TranslateLanguage(id: $0, name: name($0), googleOnly: true) })
-            .sorted { $0.name < $1.name }
+        func name(_ code: String) -> String { Locale.current.localizedString(forIdentifier: code) ?? code }
+        return (appleCodes.map { TranslateLanguage(id: $0, name: name($0), offline: true) }
+            + extraCodes.map { TranslateLanguage(id: $0, name: name($0), offline: false) })
+            .sorted { $0.name.localizedCompare($1.name) == .orderedAscending }
     }()
 
     static func name(_ code: String) -> String {
         languages.first { $0.id == code }?.name ?? Locale.current.localizedString(forIdentifier: code) ?? code
     }
 
-    static var googleEnabled: Bool { !BloopSettings.googleTranslateKey.isEmpty }
-
-    /// Languages to offer: Google's extras only when a Google key is set.
-    static var available: [TranslateLanguage] {
-        googleEnabled ? languages : languages.filter { !$0.googleOnly }
+    /// Languages Apple's on-device translator supports on this device (BCP-47 codes).
+    nonisolated static func appleTranslationCodes() async -> [String] {
+        let availability = LanguageAvailability()
+        return await availability.supportedLanguages.map(\.minimalIdentifier)
     }
 
-    /// Best guess at the language of `text` ("" if unsure).
+    static var googleEnabled: Bool { !BloopSettings.googleTranslateKey.isEmpty }
+
+    /// Every language can be offered: offline ones via Apple, the rest via Apple Intelligence or Google.
+    static var available: [TranslateLanguage] { languages }
+
+    static func isOffline(_ code: String) -> Bool { appleCodes.contains(code) }
+
+    /// The language you mostly type in (first preferred language, usually English).
+    static var homeLanguage: String {
+        let code = Locale.Language(identifier: Locale.preferredLanguages.first ?? "en").languageCode?.identifier ?? "en"
+        return code
+    }
+
+    /// Best guess at the language of `text`.
+    ///
+    /// The recognizer alone misreads short English ("hi" scores 80% Catalan), and its "hints"
+    /// option overpowers real text, so:
+    /// 1. If every word is a real English word, it's English.
+    /// 2. Otherwise trust the recognizer when it's reasonably sure.
+    /// 3. Otherwise fall back to your main language.
     static func detect(_ text: String) -> String {
         let r = NLLanguageRecognizer()
         r.processString(text)
-        guard let lang = r.dominantLanguage else { return "" }
+        let hypotheses = r.languageHypotheses(withMaximum: 2)
+        let best = hypotheses.max(by: { $0.value < $1.value })
+        // Non-Latin scripts (Hindi, Arabic, Chinese…) are unambiguous.
+        if let best, best.value > 0.8, !text.contains(where: { $0.isASCII && $0.isLetter }) {
+            return code(for: best.key)
+        }
+        if allEnglishWords(text) { return "en" }
+        if let best, best.value >= 0.5 { return code(for: best.key) }
+        return homeLanguage
+    }
+
+    private static let englishChecker = UITextChecker()
+
+    private static func allEnglishWords(_ text: String) -> Bool {
+        let words = text.split(whereSeparator: { !$0.isLetter && $0 != "'" })
+        guard !words.isEmpty else { return false }
+        let ns = text as NSString
+        let miss = englishChecker.rangeOfMisspelledWord(in: text, range: NSRange(location: 0, length: ns.length),
+                                                        startingAt: 0, wrap: false, language: "en_US")
+        return miss.location == NSNotFound
+    }
+
+    private static func code(for lang: NLLanguage) -> String {
         switch lang {
-        case .simplifiedChinese: return "zh-Hans"
-        case .traditionalChinese: return "zh-Hant"
-        case .portuguese: return "pt-BR"
-        default: return lang.rawValue
+        case .simplifiedChinese: "zh-Hans"
+        case .traditionalChinese: "zh-Hant"
+        case .portuguese: "pt-BR"
+        case .norwegian: "nb"
+        default: lang.rawValue
         }
     }
 
@@ -84,16 +134,36 @@ enum TranslateService {
             guard hasFullAccess else { throw TranslateError.noFullAccess }
             return try await google(text, source: source, target: target)
         }
-        let src = detected.isEmpty ? "en" : detected
+        let src = detected.isEmpty ? homeLanguage : detected
         if src == target || src.hasPrefix(target) || target.hasPrefix(src) {
             return Result(text: text, detectedSource: src)
         }
+        // Both languages offline-capable → Apple's translator; otherwise Apple Intelligence.
+        if isOffline(normalized(src)), isOffline(target) {
+            do {
+                return Result(text: try await apple(text, from: normalized(src), to: target), detectedSource: src)
+            } catch let e as TranslateError {
+                // Pack not downloaded yet: fall back to Apple Intelligence if it's available.
+                if let ai = try? await appleIntelligence(text, from: src, to: target) {
+                    return Result(text: ai, detectedSource: src)
+                }
+                throw e
+            }
+        }
         do {
-            return Result(text: try await apple(text, from: src, to: target), detectedSource: src)
-        } catch let e as TranslateError {
-            // Pack not downloaded: fall back to Apple Intelligence if it's available.
-            if let ai = try? await appleIntelligence(text, to: target) { return Result(text: ai, detectedSource: src) }
-            throw e
+            return Result(text: try await appleIntelligence(text, from: src, to: target), detectedSource: src)
+        } catch {
+            throw TranslateError.failed("\(name(target)) needs Apple Intelligence (or a Google key in the Bloop app).")
+        }
+    }
+
+    /// Maps detector codes onto the translator's ("zh" → "zh-Hans", "pt" → "pt-BR").
+    private static func normalized(_ code: String) -> String {
+        switch code {
+        case "zh": "zh-Hans"
+        case "pt": "pt-BR"
+        case "no": "nb"
+        default: code
         }
     }
 
@@ -113,10 +183,10 @@ enum TranslateService {
 
     // MARK: Apple Intelligence fallback
 
-    private static func appleIntelligence(_ text: String, to target: String) async throws -> String {
+    private static func appleIntelligence(_ text: String, from source: String, to target: String) async throws -> String {
         guard AIService.onDeviceUnavailableReason == nil else { throw TranslateError.failed("Unavailable") }
         let session = LanguageModelSession(instructions: "You translate text. Output only the translation, nothing else.")
-        let r = try await session.respond(to: "Translate into \(name(target)):\n\(text)",
+        let r = try await session.respond(to: "Translate from \(name(source)) into \(name(target)):\n\(text)",
                                           options: GenerationOptions(temperature: 0.2, maximumResponseTokens: 400))
         return r.content.trimmingCharacters(in: .whitespacesAndNewlines)
     }

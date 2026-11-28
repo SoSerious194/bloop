@@ -433,6 +433,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     }
 
     private func refreshAfterEdit() {
+        model.toolbarExpanded = false   // typing brings the suggestions back
         if lastSwipe == nil {
             let word = currentWord()
             if !word.isEmpty {

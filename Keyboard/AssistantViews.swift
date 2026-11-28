@@ -43,33 +43,61 @@ struct TopBarView: View {
         .background(Color.clear)
     }
 
-    /// Typing layout (tools at the edges, suggestions in the middle) once the field has any
-    /// text, so the row doesn't jump back to the full toolbar every time you press space.
-    /// The full toolbar shows only while the field is empty.
+    /// Typing layout once the field has any text, so the row doesn't jump back to the full
+    /// toolbar every time you press space. The full toolbar shows only while the field is empty.
     private var showsSuggestions: Bool {
         model.clipboardFresh
             || (model.showSuggestionStrip && (!model.suggestions.isEmpty || model.fieldHasText))
     }
 
-    /// Idle: six tools spread across the whole row. Typing: three tools on each side,
-    /// suggestions in the middle. The same views animate between the two layouts.
+    private enum BarLayout { case idle, typing, expanded }
+
+    private var barLayout: BarLayout {
+        guard showsSuggestions else { return .idle }
+        return model.toolbarExpanded ? .expanded : .typing
+    }
+
+    /// • Idle (empty field): all six tools spread across the row.
+    /// • Typing: AI on the left, suggestions in the middle, the other tools tucked behind an
+    ///   arrow on the right.
+    /// • Expanded (arrow tapped): suggestions fade out and the tools slide back in.
     private var suggestionRow: some View {
-        let compact = showsSuggestions
+        let layout = barLayout
         return HStack(spacing: 0) {
-            toolbarIcon("sparkles", label: "Ask AI", compact: compact, highlighted: true) { model.onOpen(.ask) }
-            toolbarIcon("magnifyingglass", label: "Search the web", compact: compact) { model.onOpen(.search) }
-            toolbarIcon("gearshape", label: "Keyboard settings", compact: compact) { model.onOpenSettings() }
-            if compact {
+            toolbarIcon("sparkles", label: "Ask AI", compact: layout == .typing, highlighted: true) { model.onOpen(.ask) }
+            if layout == .typing {
                 suggestionsContent
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .transition(.opacity)
+                    .transition(.opacity.combined(with: .scale(scale: 0.97)))
+            } else {
+                // Each tool takes an equal share of the row (AI included) and slides in from the right.
+                Group {
+                    toolbarIcon("magnifyingglass", label: "Search the web", compact: false) { model.onOpen(.search) }
+                    toolbarIcon("gearshape", label: "Keyboard settings", compact: false) { model.onOpenSettings() }
+                    toolbarIcon("translate", label: "Translate", compact: false) { model.onOpenTranslate() }
+                    toolbarIcon("doc.on.clipboard", label: "Clipboard", compact: false) { model.onOpenClipboard() }
+                    gifButton(compact: false)
+                }
+                .transition(.move(edge: .trailing).combined(with: .opacity))
             }
-            toolbarIcon("translate", label: "Translate", compact: compact) { model.onOpenTranslate() }
-            toolbarIcon("doc.on.clipboard", label: "Clipboard", compact: compact) { model.onOpenClipboard() }
-            gifButton(compact: compact)
+            if layout != .idle {
+                Button { model.toolbarExpanded.toggle() } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(model.theme.swiftUISecondary)
+                        .rotationEffect(.degrees(layout == .expanded ? 180 : 0))
+                        .frame(width: 36)
+                        .frame(maxHeight: .infinity)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(layout == .expanded ? "Show suggestions" : "Show tools")
+                .transition(.move(edge: .trailing).combined(with: .opacity))
+            }
         }
         .padding(.horizontal, 4)
-        .animation(.snappy(duration: 0.28), value: compact)
+        .clipped()
+        .animation(.spring(response: 0.38, dampingFraction: 0.86), value: layout)
         .overlay {
             if model.mode == .typing, let msg = model.flashMessage {
                 Text(msg)
@@ -609,7 +637,8 @@ struct LanguageListView: View {
                     row("Detect language", code: "", selected: selected.isEmpty)
                 }
                 ForEach(TranslateService.available) { lang in
-                    row(lang.name, code: lang.id, selected: lang.id == selected)
+                    row(lang.name, code: lang.id, selected: lang.id == selected,
+                        tag: TranslateService.googleEnabled ? nil : (lang.offline ? "Offline" : "Beta"))
                 }
             }
             .padding(.vertical, 4)
@@ -618,10 +647,17 @@ struct LanguageListView: View {
         .foregroundStyle(model.theme.swiftUIText)
     }
 
-    private func row(_ title: String, code: String, selected: Bool) -> some View {
+    private func row(_ title: String, code: String, selected: Bool, tag: String? = nil) -> some View {
         Button { model.onSelectLanguage(code) } label: {
             HStack {
                 Text(title).font(.system(size: 16))
+                if let tag {
+                    Text(tag)
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(model.theme.swiftUISecondary)
+                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .background(Capsule().strokeBorder(model.theme.swiftUISecondary.opacity(0.5)))
+                }
                 Spacer()
                 if selected { Image(systemName: "checkmark").foregroundStyle(model.theme.swiftUIAccent) }
             }

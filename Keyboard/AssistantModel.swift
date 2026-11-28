@@ -62,6 +62,8 @@ final class AssistantModel {
 
     var fieldHasText = false
     var showSuggestionStrip = true
+    /// The arrow in the top bar was tapped: show the tools instead of suggestions.
+    var toolbarExpanded = false
 
     // Translate
     var translateSource = ""        // "" = detect
