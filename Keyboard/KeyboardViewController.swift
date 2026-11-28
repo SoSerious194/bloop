@@ -474,7 +474,8 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
 
     private func refreshAppearance() {
         let dark = proxy.keyboardAppearance == .dark || traitCollection.userInterfaceStyle == .dark
-        let theme = KeyboardTheme.resolve(BloopSettings.themeID, systemDark: dark)
+        let theme = KeyboardTheme.resolve(BloopSettings.themeID, systemDark: dark,
+                                          accentHex: BloopSettings.accentHex)
         if keyboard.theme.id != theme.id || model.theme.id != theme.id {
             keyboard.theme = theme
             model.theme = theme

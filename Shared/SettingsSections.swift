@@ -6,6 +6,8 @@ struct BloopSettingsSections: View {
     typealias K = BloopSettings.Key
     var onChange: () -> Void = {}
     var onHapticChange: (HapticStrength) -> Void = { _ in }
+    /// The system colour wheel only works in the app, not inside the keyboard.
+    var allowsCustomColor = false
 
     @AppStorage(K.haptics, store: BloopSettings.defaults) private var haptics = HapticStrength.medium.rawValue
     @AppStorage(K.height, store: BloopSettings.defaults) private var height = KeyboardHeight.normal.rawValue
@@ -14,6 +16,8 @@ struct BloopSettingsSections: View {
         Section {
             ThemeGallery(onChange: onChange)
                 .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 8, trailing: 0))
+            AccentPicker(allowsCustom: allowsCustomColor, onChange: onChange)
+                .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 10, trailing: 0))
             SettingToggle("Key borders", key: K.keyBorders, default: true, onChange: onChange)
         } header: {
             Text("Theme")
@@ -120,6 +124,81 @@ private struct ThemeGallery: View {
 }
 
 private typealias TactileKeys = BloopSettings.Key
+
+/// Accent colour swatches. The first swatch means "use the theme's own accent".
+private struct AccentPicker: View {
+    let allowsCustom: Bool
+    let onChange: () -> Void
+    @AppStorage(TactileKeys.accent, store: BloopSettings.defaults) private var accentHex = ""
+    @AppStorage(TactileKeys.theme, store: BloopSettings.defaults) private var themeID = KeyboardTheme.systemID
+    @Environment(\.colorScheme) private var scheme
+
+    private var themeAccent: Color {
+        Color(KeyboardTheme.resolve(themeID, systemDark: scheme == .dark).accent)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Accent colour").padding(.horizontal, 20)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 12) {
+                    swatch(themeAccent, selected: accentHex.isEmpty, label: "Theme default") { select("") }
+                        .overlay(Image(systemName: "paintpalette.fill").font(.system(size: 12)).foregroundStyle(.white))
+                    ForEach(KeyboardTheme.accentPalette, id: \.hex) { item in
+                        swatch(Color(UIColor(hex: UInt32(item.hex, radix: 16) ?? 0)),
+                               selected: accentHex == item.hex, label: item.name) { select(item.hex) }
+                    }
+                    if allowsCustom {
+                        ColorPicker("Custom", selection: customBinding, supportsOpacity: false)
+                            .labelsHidden()
+                            .frame(width: 34, height: 34)
+                            .accessibilityLabel("Custom accent colour")
+                    }
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 3)
+            }
+        }
+    }
+
+    private var isCustom: Bool {
+        !accentHex.isEmpty && !KeyboardTheme.accentPalette.contains { $0.hex == accentHex }
+    }
+
+    private var customBinding: Binding<Color> {
+        Binding(
+            get: { isCustom ? Color(UIColor(hex: UInt32(accentHex, radix: 16) ?? 0)) : themeAccent },
+            set: { select(Self.hex(of: $0)) }
+        )
+    }
+
+    private func swatch(_ color: Color, selected: Bool, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Circle()
+                .fill(color)
+                .frame(width: 30, height: 30)
+                .padding(3)
+                .overlay(Circle().strokeBorder(selected ? Color.primary : .clear, lineWidth: 2))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
+    }
+
+    private func select(_ hex: String) {
+        guard hex != accentHex else { return }
+        accentHex = hex
+        UISelectionFeedbackGenerator().selectionChanged()
+        onChange()
+    }
+
+    static func hex(of color: Color) -> String {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        UIColor(color).getRed(&r, green: &g, blue: &b, alpha: &a)
+        func c(_ v: CGFloat) -> Int { Int((min(max(v, 0), 1) * 255).rounded()) }
+        return String(format: "%02X%02X%02X", c(r), c(g), c(b))
+    }
+}
 
 private struct SettingToggle: View {
     let title: String

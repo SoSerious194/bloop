@@ -43,7 +43,7 @@ struct ContentView: View {
                     TextField("Tap here, then switch to Bloop with 🌐", text: $tryText, axis: .vertical)
                         .lineLimit(3...6)
                 }
-                BloopSettingsSections(onHapticChange: { HapticPreview.play($0) })
+                BloopSettingsSections(onHapticChange: { HapticPreview.play($0) }, allowsCustomColor: true)
                 aiSection
                 searchSection
                 Section {

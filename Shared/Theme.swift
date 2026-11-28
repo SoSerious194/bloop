@@ -28,16 +28,33 @@ extension KeyboardTheme {
     /// "Auto" follows the app's light/dark appearance.
     static let systemID = "system"
 
-    static func resolve(_ id: String, systemDark: Bool) -> KeyboardTheme {
-        if id == systemID { return systemDark ? .dark : .light }
-        return all.first { $0.id == id } ?? (systemDark ? .dark : .light)
+    static func resolve(_ id: String, systemDark: Bool, accentHex: String = "") -> KeyboardTheme {
+        let base = id == systemID ? (systemDark ? dark : light)
+            : all.first { $0.id == id } ?? (systemDark ? dark : light)
+        guard let hex = UInt32(accentHex, radix: 16) else { return base }
+        return base.withAccent(UIColor(hex: hex), tag: accentHex)
     }
+
+    /// The same theme with a different accent (return key, trail, icons, buttons).
+    func withAccent(_ color: UIColor, tag: String) -> KeyboardTheme {
+        KeyboardTheme(id: "\(id)+\(tag)", name: name, backgroundColors: backgroundColors,
+                      key: key, keyPressed: keyPressed, special: special, specialPressed: specialPressed,
+                      text: text, secondaryText: secondaryText, shadow: shadow,
+                      accent: color, trail: color.withAlphaComponent(0.8), popup: popup, isDark: isDark)
+    }
+
+    /// Accent swatches offered in settings (name, RRGGBB).
+    static let accentPalette: [(name: String, hex: String)] = [
+        ("Blue", "3D7BFF"), ("Indigo", "5856D6"), ("Purple", "AF52DE"), ("Pink", "FF2D7A"),
+        ("Red", "FF3B30"), ("Orange", "FF9500"), ("Yellow", "FFC300"), ("Green", "34C759"),
+        ("Mint", "00C7BE"), ("Teal", "30B0C7"),
+    ]
 
     /// Everything the picker shows, in order.
     static var gallery: [KeyboardTheme] { [auto] + all }
 
     static let all: [KeyboardTheme] = [
-        light, dark, black,
+        light, dark, obsidian, black,
         bloop, ocean, midnight, sunset, forest, neon,
         lavender, rose, mint, sand,
     ]
@@ -68,6 +85,16 @@ extension KeyboardTheme {
         special: UIColor(white: 0.5, alpha: 0.4), specialPressed: light.specialPressed,
         text: light.text, secondaryText: light.secondaryText, shadow: .clear,
         accent: light.accent, trail: light.trail, popup: light.popup, isDark: false)
+
+    /// Between Dark and Black: deep charcoal with dim, low-contrast keys.
+    static let obsidian = KeyboardTheme(
+        id: "obsidian", name: "Obsidian",
+        backgroundColors: [UIColor(hex: 0x0E0E10)],
+        key: UIColor(hex: 0x232327), keyPressed: UIColor(hex: 0x3A3A40),
+        special: UIColor(hex: 0x17171A), specialPressed: UIColor(hex: 0x2E2E33),
+        text: UIColor(hex: 0xEDEDF0), secondaryText: UIColor(white: 0.55, alpha: 1),
+        shadow: .black, accent: UIColor(hex: 0x6E86FF),
+        trail: UIColor(hex: 0x6E86FF, alpha: 0.85), popup: UIColor(hex: 0x2A2A2F), isDark: true)
 
     static let black = KeyboardTheme(
         id: "black", name: "Black",

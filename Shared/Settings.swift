@@ -84,6 +84,7 @@ enum BloopSettings {
         static let height = "keyboardHeight"
         static let theme = "themeID"
         static let keyBorders = "keyBorders"
+        static let accent = "accentHex"
         static let haptics = "hapticStrength"
         // AI & search
         static let model = "aiModel"
@@ -121,6 +122,11 @@ enum BloopSettings {
     static var themeID: String {
         get { defaults.string(forKey: Key.theme) ?? "system" }
         set { defaults.set(newValue, forKey: Key.theme) }
+    }
+    /// Accent colour override as "RRGGBB"; empty = use the theme's own accent.
+    static var accentHex: String {
+        get { defaults.string(forKey: Key.accent) ?? "" }
+        set { defaults.set(newValue, forKey: Key.accent) }
     }
     /// Gboard's "Key borders": off draws flat keys with no background.
     static var keyBorders: Bool { get { bool(Key.keyBorders, true) } set { defaults.set(newValue, forKey: Key.keyBorders) } }
