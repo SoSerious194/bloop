@@ -8,10 +8,13 @@
 
 /* Begin PBXBuildFile section */
 		00712F54505A24F04093B867 /* emoji.txt in Resources */ = {isa = PBXBuildFile; fileRef = 46A7FF32A5F6676AC93FE4DE /* emoji.txt */; };
+		00BBF705009E9874310210F3 /* ClipboardStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C21716AB7CFE929813338CE4 /* ClipboardStore.swift */; };
 		017FC4F255D5BD55863B9BAE /* Lexicon.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9757D7BBBE19B1DD532F8F1 /* Lexicon.swift */; };
+		03C0D625CC34EAF4A374E22C /* ClipboardStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C21716AB7CFE929813338CE4 /* ClipboardStore.swift */; };
 		0843F326AA2D0D694510D2E7 /* EmojiPanelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5551B5F906DDBC80283264A3 /* EmojiPanelView.swift */; };
 		171735E1DEBF8B9004BEF421 /* Settings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0221003D25D660BFA1B59BA6 /* Settings.swift */; };
 		220613824CBA01F83022EE3B /* EmojiStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D2E8C22FDB37CFAC85B3C62 /* EmojiStore.swift */; };
+		225E0BB90A984870954A8291 /* ClipboardPanelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1740AD8EB26A11E8806B6C2 /* ClipboardPanelView.swift */; };
 		25698B1BE12304B4BF8A6ACD /* SwipeDecoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 743994B6234F1C55436D43B1 /* SwipeDecoder.swift */; };
 		3155D108F2152DDEA119D55D /* Haptics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77BEB4FFEBAAFAAC385F7477 /* Haptics.swift */; };
 		54CD7C56E1244AD1859BE190 /* BloopKeyboard.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 2DC0E4059C0AAB9B6808CC11 /* BloopKeyboard.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -75,6 +78,8 @@
 		A87996005DB1A2ED1BBF21FC /* BloopApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BloopApp.swift; sourceTree = "<group>"; };
 		B2FD408940287772D85B963A /* SettingsSections.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsSections.swift; sourceTree = "<group>"; };
 		B9757D7BBBE19B1DD532F8F1 /* Lexicon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Lexicon.swift; sourceTree = "<group>"; };
+		C1740AD8EB26A11E8806B6C2 /* ClipboardPanelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardPanelView.swift; sourceTree = "<group>"; };
+		C21716AB7CFE929813338CE4 /* ClipboardStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardStore.swift; sourceTree = "<group>"; };
 		C34AF8EF9CA78184B8DACDFE /* Keyboard.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Keyboard.entitlements; sourceTree = "<group>"; };
 		D11480B59BB5F360D0A40BDC /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		D309A2BB00B4EA35E49A30B2 /* WebSearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebSearch.swift; sourceTree = "<group>"; };
@@ -92,6 +97,7 @@
 			children = (
 				9059B17D9C8717B577C536B4 /* AssistantModel.swift */,
 				898F64AB1A56DA0301B15529 /* AssistantViews.swift */,
+				C1740AD8EB26A11E8806B6C2 /* ClipboardPanelView.swift */,
 				5551B5F906DDBC80283264A3 /* EmojiPanelView.swift */,
 				3D2E8C22FDB37CFAC85B3C62 /* EmojiStore.swift */,
 				77BEB4FFEBAAFAAC385F7477 /* Haptics.swift */,
@@ -151,6 +157,7 @@
 			isa = PBXGroup;
 			children = (
 				4604F681629CAF743597D6DA /* AIService.swift */,
+				C21716AB7CFE929813338CE4 /* ClipboardStore.swift */,
 				0221003D25D660BFA1B59BA6 /* Settings.swift */,
 				B2FD408940287772D85B963A /* SettingsSections.swift */,
 				D309A2BB00B4EA35E49A30B2 /* WebSearch.swift */,
@@ -257,6 +264,8 @@
 				ECDF24CEC36D857AA162587E /* AIService.swift in Sources */,
 				6988242A4C916E5A7557F0EA /* AssistantModel.swift in Sources */,
 				C2709E44EBC7C48365D540D7 /* AssistantViews.swift in Sources */,
+				225E0BB90A984870954A8291 /* ClipboardPanelView.swift in Sources */,
+				03C0D625CC34EAF4A374E22C /* ClipboardStore.swift in Sources */,
 				0843F326AA2D0D694510D2E7 /* EmojiPanelView.swift in Sources */,
 				220613824CBA01F83022EE3B /* EmojiStore.swift in Sources */,
 				3155D108F2152DDEA119D55D /* Haptics.swift in Sources */,
@@ -280,6 +289,7 @@
 			files = (
 				C00417A6EA0AA664C720A2D3 /* AIService.swift in Sources */,
 				F8DFA79E184F47166A921FBD /* BloopApp.swift in Sources */,
+				00BBF705009E9874310210F3 /* ClipboardStore.swift in Sources */,
 				ADDE99A8B6E08256A0B06F65 /* Settings.swift in Sources */,
 				A473ED01B0610A706D412910 /* SettingsSections.swift in Sources */,
 				FBB8AE77A55B38AE5EE020A9 /* WebSearch.swift in Sources */,

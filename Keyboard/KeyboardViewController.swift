@@ -29,7 +29,9 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     private var isComposing: Bool { if case .composing = model.mode { true } else { false } }
     private var isShowing: Bool { if case .showing = model.mode { true } else { false } }
     /// A panel (answer, results or settings) is covering the keys.
-    private var isPanel: Bool { isShowing || model.mode == .settings || model.mode == .emoji }
+    private var isPanel: Bool {
+        isShowing || model.mode == .settings || model.mode == .emoji || model.mode == .clipboard
+    }
 
     // MARK: Lifecycle
 
@@ -80,6 +82,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         super.viewWillAppear(animated)
         applySettings()
         model.hasFullAccess = hasFullAccess
+        checkClipboardFreshness()
         refreshAppearance()
         refreshAfterEdit()
         updateLayout()
@@ -113,6 +116,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     override func textDidChange(_ textInput: UITextInput?) {
         super.textDidChange(textInput)
         refreshAppearance()
+        checkClipboardFreshness()
         if !isComposing && !isPanel && lastSwipe == nil { refreshAfterEdit() }
     }
 
@@ -522,6 +526,33 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
             updateLayout()
         }
         model.onInsertEmoji = { [weak self] in self?.insertEmoji($0) }
+        model.onOpenClipboard = { [weak self] in self?.openClipboard() }
+        model.onPasteFresh = { [weak self] in self?.pasteFreshClipboard() }
+        model.onPasteClip = { [weak self] item in
+            guard let self else { return }
+            Haptics.shared.key()
+            model.mode = .typing
+            proxy.insertText(item.text)
+            resetTransientState()
+            refreshAppearance()
+            refreshAfterEdit()
+            updateLayout()
+        }
+        model.onPinClip = { [weak self] id in
+            Haptics.shared.selectionTick()
+            ClipboardStore.shared.togglePin(id)
+            self?.model.clipItems = ClipboardStore.shared.items
+        }
+        model.onDeleteClip = { [weak self] id in
+            Haptics.shared.selectionTick()
+            ClipboardStore.shared.remove(id)
+            self?.model.clipItems = ClipboardStore.shared.items
+        }
+        model.onClearClips = { [weak self] in
+            Haptics.shared.modifier()
+            ClipboardStore.shared.clearUnpinned()
+            self?.model.clipItems = ClipboardStore.shared.items
+        }
         model.onEmojiBackspace = { [weak self] in
             guard let self else { return }
             Haptics.shared.modifier()
@@ -553,6 +584,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
             guard let self else { return }
             if hasFullAccess {
                 UIPasteboard.general.string = text
+                rememberOwnCopy(text)
                 Haptics.shared.success()
                 model.flash("Copied")
             } else {
@@ -560,6 +592,66 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
             }
         }
         model.onOpenURL = { [weak self] in self?.open($0) }
+    }
+
+    // MARK: Clipboard
+    //
+    // The clipboard's *contents* are read only after the user taps 📋 or Paste. Checking
+    // `changeCount` / `hasStrings` doesn't read anything and doesn't trigger iOS's paste prompt.
+
+    private func checkClipboardFreshness() {
+        guard hasFullAccess else { model.clipboardFresh = false; return }
+        let pb = UIPasteboard.general
+        if BloopSettings.clipboardSeenChangeCount == 0 {
+            // First run: don't offer whatever was copied long ago.
+            BloopSettings.clipboardSeenChangeCount = pb.changeCount
+        }
+        model.clipboardFresh = pb.changeCount != BloopSettings.clipboardSeenChangeCount && pb.hasStrings
+    }
+
+    private func markClipboardSeen() {
+        BloopSettings.clipboardSeenChangeCount = UIPasteboard.general.changeCount
+        model.clipboardFresh = false
+    }
+
+    /// Text Bloop itself copied (answers, links) goes straight into the history.
+    private func rememberOwnCopy(_ text: String) {
+        ClipboardStore.shared.add(text)
+        markClipboardSeen()
+    }
+
+    private func pasteFreshClipboard() {
+        guard hasFullAccess, let text = UIPasteboard.general.string, !text.isEmpty else {
+            markClipboardSeen()
+            return
+        }
+        Haptics.shared.key()
+        if pendingAutoSpace, let last = proxy.documentContextBeforeInput?.last, !last.isWhitespace {
+            proxy.insertText(" ")
+        }
+        proxy.insertText(text)
+        ClipboardStore.shared.add(text)
+        markClipboardSeen()
+        resetTransientState()
+        refreshAfterEdit()
+    }
+
+    private func openClipboard() {
+        Haptics.shared.modifier()
+        aiTask?.cancel()
+        resetTransientState()
+        let store = ClipboardStore.shared
+        store.reload()
+        // You asked to see the clipboard, so this is when we read what's currently copied.
+        if hasFullAccess, BloopSettings.clipboardHistory, UIPasteboard.general.hasStrings,
+           let current = UIPasteboard.general.string {
+            store.add(current)
+        }
+        markClipboardSeen()
+        model.clipItems = store.items
+        model.mode = .clipboard
+        refreshAppearance()
+        updateLayout()
     }
 
     // MARK: Emoji
@@ -737,6 +829,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
             return
         }
         UIPasteboard.general.string = url.absoluteString
+        rememberOwnCopy(url.absoluteString)
         Haptics.shared.success()
         model.flash("Link copied, paste it in Safari")
     }

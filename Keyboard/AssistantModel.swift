@@ -40,6 +40,8 @@ final class AssistantModel {
         case settings
         /// The emoji picker in place of the keys.
         case emoji
+        /// Clipboard history in place of the keys.
+        case clipboard
     }
 
     var mode: Mode = .typing
@@ -58,6 +60,11 @@ final class AssistantModel {
 
     var fieldHasText = false
     var showSuggestionStrip = true
+
+    // Clipboard
+    var clipItems: [ClipItem] = []
+    /// Something new was copied since the keyboard last offered it → show the Paste chip.
+    var clipboardFresh = false
 
     // Emoji
     var recentEmoji: [String] = []
@@ -93,10 +100,16 @@ final class AssistantModel {
     var onEmojiBackspace: () -> Void = {}
     var onEmojiSearch: () -> Void = {}
     var onSkinTone: (Int) -> Void = { _ in }
+    var onOpenClipboard: () -> Void = {}
+    var onPasteFresh: () -> Void = {}
+    var onPasteClip: (ClipItem) -> Void = { _ in }
+    var onPinClip: (UUID) -> Void = { _ in }
+    var onDeleteClip: (UUID) -> Void = { _ in }
+    var onClearClips: () -> Void = {}
 
     var kind: AssistantKind? {
         switch mode {
-        case .typing, .settings, .emoji: nil
+        case .typing, .settings, .emoji, .clipboard: nil
         case .composing(let k), .showing(let k): k
         }
     }

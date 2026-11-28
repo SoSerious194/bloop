@@ -90,6 +90,9 @@ enum BloopSettings {
         static let learned = "learnedWords"
         static let bigrams = "learnedBigrams"
         static let recentEmoji = "recentEmoji"
+        static let clipboard = "clipboardHistoryItems"
+        static let clipboardHistory = "clipboardHistory"
+        static let clipboardSeen = "clipboardSeenChangeCount"
         static let skinTone = "emojiSkinTone"
     }
 
@@ -143,6 +146,13 @@ enum BloopSettings {
     static var learnedWords: [String: Int] {
         get { defaults.dictionary(forKey: Key.learned) as? [String: Int] ?? [:] }
         set { defaults.set(newValue, forKey: Key.learned) }
+    }
+    /// Keep a history of copied text (Gboard-style).
+    static var clipboardHistory: Bool { get { bool(Key.clipboardHistory, true) } set { defaults.set(newValue, forKey: Key.clipboardHistory) } }
+    /// The system clipboard's change count the keyboard has already offered/pasted.
+    static var clipboardSeenChangeCount: Int {
+        get { defaults.integer(forKey: Key.clipboardSeen) }
+        set { defaults.set(newValue, forKey: Key.clipboardSeen) }
     }
     static var recentEmoji: [String] {
         get { defaults.stringArray(forKey: Key.recentEmoji) ?? [] }

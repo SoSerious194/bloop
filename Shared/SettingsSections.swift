@@ -49,6 +49,19 @@ struct BloopSettingsSections: View {
         }
 
         Section {
+            SettingToggle("Clipboard history", subtitle: "Unpinned clips are removed after 1 hour",
+                          key: K.clipboardHistory, default: true, onChange: onChange)
+            Button("Clear clipboard history", role: .destructive) {
+                ClipboardStore.shared.clearAll()
+                onChange()
+            }
+        } header: {
+            Text("Clipboard")
+        } footer: {
+            Text("Bloop only reads what you've copied when you tap 📋 or Paste, and keeps it on this iPhone.")
+        }
+
+        Section {
             Picker("Haptic strength", selection: $haptics) {
                 ForEach(HapticStrength.allCases) { Text($0.label).tag($0.rawValue) }
             }

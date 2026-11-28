@@ -14,6 +14,7 @@ struct TopBarView: View {
                 case .composing(let k), .showing(let k): fieldRow(k)
                 case .settings: settingsHeader
                 case .emoji: emojiHeader
+                case .clipboard: clipboardHeader
                 }
             }
             .frame(height: 46)
@@ -32,14 +33,20 @@ struct TopBarView: View {
     private var suggestionRow: some View {
         HStack(spacing: 0) {
             toolButton("sparkles", label: "Ask AI") { model.onOpen(.ask) }
-            if model.suggestions.isEmpty || !model.showSuggestionStrip {
+            if model.clipboardFresh {
+                pasteChip
+            }
+            if (model.suggestions.isEmpty || !model.showSuggestionStrip) && !model.clipboardFresh {
                 Spacer()
                 Text("Ask AI  ·  Search the web")
                     .font(.footnote)
                     .foregroundStyle(model.theme.swiftUISecondary)
                 Spacer()
+            } else if !model.showSuggestionStrip || model.suggestions.isEmpty {
+                Spacer()
             } else {
-                ForEach(Array(model.suggestions.enumerated()), id: \.element.id) { i, s in
+                let shown = model.clipboardFresh ? Array(model.suggestions.prefix(2)) : model.suggestions
+                ForEach(Array(shown.enumerated()), id: \.element.id) { i, s in
                     if i > 0 { divider }
                     Button { model.onSuggestion(s) } label: {
                         Text(s.isLiteral ? "“\(s.text)”" : s.text)
@@ -53,9 +60,45 @@ struct TopBarView: View {
                 }
             }
             toolButton("magnifyingglass", label: "Search") { model.onOpen(.search) }
-            toolButton("gearshape", label: "Keyboard settings", width: 34, secondary: true) { model.onOpenSettings() }
+            toolButton("doc.on.clipboard", label: "Clipboard", width: 32, secondary: true) { model.onOpenClipboard() }
+            toolButton("gearshape", label: "Keyboard settings", width: 32, secondary: true) { model.onOpenSettings() }
         }
         .padding(.horizontal, 4)
+    }
+
+    /// Gboard-style chip offering what you just copied.
+    private var pasteChip: some View {
+        Button { model.onPasteFresh() } label: {
+            Label("Paste", systemImage: "doc.on.clipboard.fill")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(model.theme.swiftUIAccent)
+                .padding(.horizontal, 10)
+                .frame(height: 32)
+                .background(Capsule().fill(model.theme.swiftUIAccent.opacity(0.15)))
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 4)
+        .accessibilityLabel("Paste what you copied")
+    }
+
+    private var clipboardHeader: some View {
+        HStack {
+            Image(systemName: "doc.on.clipboard.fill").foregroundStyle(model.theme.swiftUIAccent)
+            Text("Clipboard").font(.headline)
+            Spacer()
+            if model.clipItems.contains(where: { !$0.pinned }) {
+                Button("Clear") { model.onClearClips() }
+                    .font(.system(size: 15))
+                    .foregroundStyle(model.theme.swiftUISecondary)
+                    .buttonStyle(.plain)
+                    .padding(.trailing, 14)
+            }
+            Button("Done") { model.onClose() }
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(model.theme.swiftUIAccent)
+                .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 16)
     }
 
     private var emojiHeader: some View {
@@ -234,6 +277,8 @@ struct AssistantPanelView: View {
             settingsPanel
         } else if model.mode == .emoji {
             EmojiPanelView(model: model)
+        } else if model.mode == .clipboard {
+            ClipboardPanelView(model: model)
         } else {
             answerPanel
         }
