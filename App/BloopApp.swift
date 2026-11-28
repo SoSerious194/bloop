@@ -32,6 +32,9 @@ struct BloopApp: App {
             print("[selftest] translation languages (\(apple.count)):", apple.joined(separator: " "))
             let ai = SystemLanguageModel.default.supportedLanguages.map(\.minimalIdentifier).sorted()
             print("[selftest] apple intelligence languages (\(ai.count)):", ai.joined(separator: " "))
+            for q in ["hin", "हिन्दी", "españ", "India", "Brazil", "hong", "port", "tam"] {
+                print("[selftest] language search:", q, "→", TranslateService.search(q).prefix(6).map(\.name).joined(separator: ", "))
+            }
             for t in ["hi", "ok", "hello", "good morning", "see you", "hola", "merci", "ciao amico", "Ich bin müde", "hello how are you", "Hello, how are you today?", "can you send me the file", "Bonjour, comment ça va ?", "नमस्ते आप कैसे हैं"] {
                 print("[selftest] detect:", t, "→", TranslateService.detect(t))
             }

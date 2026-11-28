@@ -1,7 +1,11 @@
 import Foundation
 import Observation
 
-enum AssistantKind: Equatable { case ask, search, emoji, translate }
+enum AssistantKind: Equatable {
+    case ask, search, emoji, translate
+    /// Searching the translate language list.
+    case language
+}
 
 enum SearchTab: Equatable { case all, images }
 
@@ -79,6 +83,8 @@ final class AssistantModel {
     var detectedSource = ""
     var isTranslating = false
     var translateError: String?
+    /// Whether the language list / search is picking the source (true) or target language.
+    var languagePickSource = false
 
     // Clipboard
     var clipItems: [ClipItem] = []
@@ -127,6 +133,7 @@ final class AssistantModel {
     var onPickLanguage: (_ source: Bool) -> Void = { _ in }
     var onSelectLanguage: (String) -> Void = { _ in }
     var onSwapLanguages: () -> Void = {}
+    var onLanguageSearch: () -> Void = {}
     var onPasteFresh: () -> Void = {}
     var onPasteClip: (ClipItem) -> Void = { _ in }
     var onPinClip: (UUID) -> Void = { _ in }

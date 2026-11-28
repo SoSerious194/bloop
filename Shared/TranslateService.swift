@@ -56,6 +56,57 @@ enum TranslateService {
             .sorted { $0.name.localizedCompare($1.name) == .orderedAscending }
     }()
 
+    /// Where each language is mainly spoken, so you can search by country or region.
+    private static let regions: [String: [String]] = [
+        "IN": ["hi", "bn", "ta", "te", "mr", "gu", "kn", "ml", "pa", "ur", "ne", "en"],
+        "PK": ["ur", "pa", "en"], "BD": ["bn"], "NP": ["ne"], "LK": ["si", "ta"],
+        "US": ["en", "es"], "GB": ["en", "cy", "ga"], "IE": ["ga", "en"], "CA": ["en", "fr"],
+        "AU": ["en"], "NZ": ["en"], "ZA": ["af", "zu", "xh", "en"], "NG": ["en", "ha", "yo"],
+        "KE": ["sw", "en"], "TZ": ["sw"], "ET": ["am"], "SO": ["so"], "EG": ["ar"], "SA": ["ar"],
+        "AE": ["ar", "en"], "MA": ["ar", "fr"], "IL": ["he", "ar"], "IR": ["fa"], "AF": ["ps", "fa"],
+        "TR": ["tr"], "ES": ["es", "ca", "eu", "gl"], "MX": ["es"], "AR": ["es"], "CO": ["es"],
+        "BR": ["pt-BR"], "PT": ["pt-PT"], "FR": ["fr"], "BE": ["nl", "fr"], "CH": ["de", "fr", "it"],
+        "DE": ["de"], "AT": ["de"], "NL": ["nl"], "IT": ["it"], "GR": ["el"], "SE": ["sv"],
+        "NO": ["nb"], "DK": ["da"], "FI": ["fi"], "IS": ["is"], "PL": ["pl"], "CZ": ["cs"],
+        "SK": ["sk"], "HU": ["hu"], "RO": ["ro"], "BG": ["bg"], "RS": ["sr"], "HR": ["hr"],
+        "SI": ["sl"], "BA": ["bs"], "MK": ["mk"], "AL": ["sq"], "LT": ["lt"], "LV": ["lv"],
+        "EE": ["et"], "UA": ["uk"], "BY": ["be", "ru"], "RU": ["ru"], "KZ": ["kk", "ru"],
+        "UZ": ["uz"], "KG": ["ky"], "TJ": ["tg"], "MN": ["mn"], "GE": ["ka"], "AM": ["hy"],
+        "AZ": ["az"], "CN": ["zh-Hans"], "TW": ["zh-Hant"], "HK": ["zh-Hant", "en"],
+        "SG": ["en", "zh-Hans", "ms", "ta"], "JP": ["ja"], "KR": ["ko"], "VN": ["vi"], "TH": ["th"],
+        "LA": ["lo"], "KH": ["km"], "MM": ["my"], "MY": ["ms"], "ID": ["id"], "PH": ["fil", "en"],
+    ]
+
+    /// Languages matching a search by name (in your language or its own), code, or country.
+    static func search(_ query: String) -> [TranslateLanguage] {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        guard !q.isEmpty else { return available }
+        let opts: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
+        func starts(_ s: String) -> Bool { s.range(of: q, options: opts.union(.anchored)) != nil }
+        func contains(_ s: String) -> Bool { s.range(of: q, options: opts) != nil }
+
+        var scored: [(TranslateLanguage, Int)] = []
+        for lang in available {
+            let native = Locale(identifier: lang.id).localizedString(forIdentifier: lang.id) ?? ""
+            if starts(lang.name) || starts(native) || lang.id.lowercased() == q.lowercased() {
+                scored.append((lang, 0))
+            } else if contains(lang.name) || contains(native) {
+                scored.append((lang, 1))
+            }
+        }
+        // Country / region names ("India", "Brazil", "Hong Kong").
+        for (region, codes) in regions {
+            let regionName = Locale.current.localizedString(forRegionCode: region) ?? region
+            guard starts(regionName) || region.lowercased() == q.lowercased() else { continue }
+            for (i, code) in codes.enumerated() {
+                if let lang = available.first(where: { $0.id == code }), !scored.contains(where: { $0.0 == lang }) {
+                    scored.append((lang, 2 + i))
+                }
+            }
+        }
+        return scored.sorted { $0.1 != $1.1 ? $0.1 < $1.1 : $0.0.name < $1.0.name }.map(\.0)
+    }
+
     static func name(_ code: String) -> String {
         languages.first { $0.id == code }?.name ?? Locale.current.localizedString(forIdentifier: code) ?? code
     }

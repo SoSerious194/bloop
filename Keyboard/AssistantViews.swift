@@ -22,6 +22,9 @@ struct TopBarView: View {
             if case .composing(let kind) = model.mode, kind == .ask || kind == .search {
                 composeAuxRow(kind).frame(height: 38)
             }
+            if case .composing(.language) = model.mode {
+                languageResultsRow.frame(height: 46)
+            }
             if case .composing(.emoji) = model.mode {
                 emojiResultsRow.frame(height: 46)
             }
@@ -217,17 +220,73 @@ struct TopBarView: View {
         .buttonStyle(.plain)
     }
 
+    /// Search box over the language list (like emoji search), plus Done.
     private func languagesHeader(source: Bool) -> some View {
-        HStack {
-            Image(systemName: "translate").foregroundStyle(model.theme.swiftUIAccent)
-            Text(source ? "Translate from" : "Translate to").font(.headline)
-            Spacer()
+        HStack(spacing: 10) {
+            Button { model.onLanguageSearch() } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(model.theme.swiftUIAccent)
+                    Text(source ? "Translate from: search language or region" : "Translate to: search language or region")
+                        .foregroundStyle(model.theme.swiftUISecondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                    Spacer(minLength: 0)
+                }
+                .font(.system(size: 15))
+                .padding(.horizontal, 12)
+                .frame(height: 36)
+                .background(Capsule().fill(model.theme.swiftUIKey))
+                .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
             Button("Done") { model.onSelectLanguage(source ? model.translateSource : model.translateTarget) }
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(model.theme.swiftUIAccent)
                 .buttonStyle(.plain)
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 10)
+    }
+
+    /// Matches for the language search, shown above the keys.
+    private var languageResultsRow: some View {
+        let results = TranslateService.search(model.query)
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                if model.languagePickSource, model.query.isEmpty {
+                    languageChip("Detect language", offline: nil) { model.onSelectLanguage("") }
+                }
+                if results.isEmpty {
+                    Text("No matching language")
+                        .font(.footnote)
+                        .foregroundStyle(model.theme.swiftUISecondary)
+                        .padding(.horizontal, 6)
+                }
+                ForEach(results) { lang in
+                    languageChip(lang.name, offline: TranslateService.googleEnabled ? nil : lang.offline) {
+                        model.onSelectLanguage(lang.id)
+                    }
+                }
+            }
+            .padding(.horizontal, 10)
+        }
+        .scrollEdgeEffectHidden(true, for: .all)
+    }
+
+    private func languageChip(_ title: String, offline: Bool?, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Text(title).font(.system(size: 15, weight: .medium))
+                if let offline {
+                    Text(offline ? "Offline" : "Beta")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(model.theme.swiftUISecondary)
+                }
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 34)
+            .background(Capsule().fill(model.theme.swiftUIKey))
+        }
+        .buttonStyle(.plain)
     }
 
     /// Gboard-style chip offering what you just copied.
@@ -343,7 +402,8 @@ struct TopBarView: View {
                         // Like a real text field: the cursor sits at the start, over the placeholder.
                         ZStack(alignment: .leading) {
                             Text(kind == .ask ? "Ask anything…" : kind == .emoji ? "Search emoji"
-                                 : kind == .translate ? "Type to translate" : "Search the web…")
+                                 : kind == .translate ? "Type to translate"
+                                 : kind == .language ? "Search language or region" : "Search the web…")
                                 .foregroundStyle(model.theme.swiftUISecondary)
                             if composing { Caret(color: model.theme.swiftUIAccent).offset(x: -1) }
                         }

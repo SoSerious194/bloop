@@ -468,6 +468,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     private func shouldAutoCapitalize() -> Bool {
         guard BloopSettings.autoCapitalize else { return false }
         if case .composing(.emoji) = model.mode { return false }
+        if case .composing(.language) = model.mode { return false }
         let ctx = contextBefore
         if !isComposing {
             switch proxy.autocapitalizationType ?? .sentences {
@@ -504,7 +505,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         keyboard.keyBorders = BloopSettings.keyBorders
         keyboard.needsGlobe = needsInputModeSwitchKey
         if let kind = model.kind, isComposing {
-            keyboard.returnLabel = kind == .ask ? "Ask" : (kind == .emoji || kind == .translate) ? "Done" : "Search"
+            keyboard.returnLabel = kind == .ask ? "Ask" : (kind == .search) ? "Search" : "Done"
             keyboard.returnIsPrimary = true
         } else {
             let (label, primary) = returnKeyStyle(proxy.returnKeyType ?? .default)
@@ -532,7 +533,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         keyboard.rowHeight = (landscape ? 40 : 54) * BloopSettings.keyboardHeight.scale
         // AI and web search keep a strip under the field: quick actions, then suggestions.
         let chips: CGFloat = (model.mode == .composing(.ask) || model.mode == .composing(.search)) ? 38
-            : model.mode == .composing(.emoji) ? 46
+            : (model.mode == .composing(.emoji) || model.mode == .composing(.language)) ? 46
             : isTranslating ? 38 + (model.translateError == nil ? 0 : 28) : 0
         topBarHeight.constant = 46 + chips
         heightConstraint.constant = 46 + chips + keyboard.preferredHeight
@@ -579,11 +580,28 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         model.onPickLanguage = { [weak self] source in
             guard let self else { return }
             Haptics.shared.modifier()
+            model.languagePickSource = source
             model.mode = .languages(source: source)
             updateLayout()
         }
+        model.onLanguageSearch = { [weak self] in
+            guard let self else { return }
+            Haptics.shared.modifier()
+            savedTranslateQuery = model.query   // the search box reuses the field; keep the sentence
+            model.query = ""
+            model.mode = .composing(.language)
+            setPage(.letters)
+            refreshAppearance()
+            updateShift(afterEdit: true)
+            updateLayout()
+        }
         model.onSelectLanguage = { [weak self] code in
-            guard let self, case .languages(let source) = model.mode else { return }
+            guard let self else { return }
+            let source: Bool
+            if case .languages(let s) = model.mode { source = s }
+            else if model.mode == .composing(.language) { source = model.languagePickSource }
+            else { return }
+            if model.mode == .composing(.language) { model.query = savedTranslateQuery }
             Haptics.shared.selectionTick()
             if source {
                 model.translateSource = code
@@ -951,9 +969,24 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         AIService.prewarm()
     }
 
+    /// The sentence being translated, set aside while you search for a language.
+    private var savedTranslateQuery = ""
+
+    private func backToLanguageList() {
+        Haptics.shared.modifier()
+        model.query = savedTranslateQuery
+        model.mode = .languages(source: model.languagePickSource)
+        refreshAppearance()
+        updateLayout()
+    }
+
     private func closeAssistant() {
         if case .composing(.emoji) = model.mode {
             backToEmojiPanel()
+            return
+        }
+        if model.mode == .composing(.language) {
+            backToLanguageList()
             return
         }
         if isTranslating || { if case .languages = model.mode { return true } else { return false } }() {
@@ -981,6 +1014,10 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
             commitTranslation()
             return
         }
+        if model.mode == .composing(.language) {
+            backToLanguageList()
+            return
+        }
         let q = model.query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let kind = model.kind, !q.isEmpty else { return }
         Haptics.shared.modifier()
@@ -992,7 +1029,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         switch kind {
         case .ask: stream(.ask(q))
         case .search: search(q)
-        case .emoji, .translate: break
+        case .emoji, .translate, .language: break
         }
     }
 
