@@ -432,6 +432,11 @@ struct ContentView: View {
             case .available:
                 Label("Apple Intelligence is ready", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
                 NavigationLink("Test a question") { AskTestView() }
+                NavigationLink {
+                    QuickActionsPage()
+                } label: {
+                    LabeledContent("Quick actions", value: "\(QuickAction.enabled.count) on")
+                }
             case .needsSetup(let reason):
                 Label(reason, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.orange)
             case .unsupported:
@@ -468,6 +473,43 @@ struct ContentView: View {
         } footer: {
             Text("With a SerpApi key, web and image search show Google's results (each search uses one of your 250 free monthly searches; repeating a search within an hour is free). Without it, results come from Wikipedia and DuckDuckGo (or Brave with a key), and images from Openverse.")
         }
+    }
+}
+
+/// Choose which quick-action chips show under "Ask anything…" and in what order.
+struct QuickActionsPage: View {
+    @State private var actions = QuickAction.ordered
+    @State private var switches = BloopSettings.quickActionSwitches
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(actions) { action in
+                    Toggle(isOn: Binding(
+                        get: { switches[action.id] ?? action.onByDefault },
+                        set: { on in
+                            switches[action.id] = on
+                            BloopSettings.quickActionSwitches = switches
+                            BloopSettings.notifyChanged()
+                        })) {
+                        Label(action.title, systemImage: action.icon)
+                    }
+                }
+                .onMove { from, to in
+                    actions.move(fromOffsets: from, toOffset: to)
+                    BloopSettings.quickActionOrder = actions.map(\.id)
+                    BloopSettings.notifyChanged()
+                }
+            } footer: {
+                Text("Switch an action on to show it on the keyboard. Drag \(Image(systemName: "line.3.horizontal")) to change the order. Open the AI field with \(Image(systemName: "sparkles")) after typing something to see them.")
+            }
+        }
+        // Always show the drag handles; the switches still work.
+        .environment(\.editMode, .constant(.active))
+        .navigationTitle("Quick actions")
+        .readableWidth()
+        .tint(.primary)
+        .toggleStyle(MonoToggleStyle())
     }
 }
 

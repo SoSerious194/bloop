@@ -22,6 +22,9 @@ struct TopBarView: View {
             }
             .padding(.top, model.barLift)
             .frame(height: model.barHeight)
+            if case .composing = model.mode {
+                Color.clear.frame(height: AssistantModel.fieldGap)
+            }
             if case .composing(let kind) = model.mode, kind == .ask || kind == .search {
                 composeAuxRow(kind).frame(height: 38)
             }
@@ -614,7 +617,7 @@ struct TopBarView: View {
     /// Under the AI / search field: quick actions before you type a question (AI only),
     /// then suggestions and autocorrect while you type.
     @ViewBuilder private func composeAuxRow(_ kind: AssistantKind) -> some View {
-        if kind == .ask, model.query.isEmpty, model.fieldHasText {
+        if kind == .ask, model.query.isEmpty, model.fieldHasText, !model.quickActions.isEmpty {
             chipsRow
         } else if model.showSuggestionStrip, !model.suggestions.isEmpty {
             HStack(spacing: 0) {
@@ -640,7 +643,7 @@ struct TopBarView: View {
     private var chipsRow: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                ForEach(QuickAction.all) { a in
+                ForEach(model.quickActions) { a in
                     Button { model.onQuickAction(a) } label: {
                         Label(a.title, systemImage: a.icon)
                             .font(.system(size: 13, weight: .medium))

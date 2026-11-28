@@ -161,6 +161,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         keyboard.split = BloopSettings.splitKeyboard
         keyboard.hGap = BloopSettings.keySpacing.gap
         model.showSuggestionStrip = BloopSettings.showSuggestionStrip
+        model.quickActions = QuickAction.enabled
         // Apple Intelligence features only where this iPhone supports them.
         model.aiSupport = AIService.support
         if BloopSettings.suggestionEngine == .ai, BloopSettings.nextWordSuggestions { AIPredictor.shared.prewarm() }
@@ -676,8 +677,10 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
             : (model.mode == .composing(.emoji) || model.mode == .composing(.language)) ? 46
             : model.mode == .composing(.gif) ? 96
             : isTranslating ? 38 + (model.translateError == nil ? 0 : 28) + (model.downloadOffer == nil ? 0 : 40) : 0
-        topBarHeight.constant = model.barHeight + chips
-        heightConstraint.constant = model.barHeight + chips + keyboard.preferredHeight
+        // Every composing mode has a row under the field, with a gap between the two.
+        let under = chips > 0 ? chips + AssistantModel.fieldGap : 0
+        topBarHeight.constant = model.barHeight + under
+        heightConstraint.constant = model.barHeight + under + keyboard.preferredHeight
         panel.view.isHidden = !isPanel
         keyboard.isHidden = isPanel
         keyboard.setNeedsLayout()

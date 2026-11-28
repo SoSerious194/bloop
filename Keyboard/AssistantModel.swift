@@ -12,29 +12,6 @@ enum AssistantKind: Equatable {
 
 enum SearchTab: Equatable { case all, images }
 
-/// A one-tap action on the text already in the field.
-struct QuickAction: Identifiable, Hashable {
-    let id: String
-    let title: String
-    let icon: String
-    let instruction: String
-
-    static let all: [QuickAction] = [
-        .init(id: "fix", title: "Fix grammar", icon: "checkmark.seal",
-              instruction: "Fix the spelling, grammar and punctuation of this text. Keep the meaning and tone."),
-        .init(id: "rewrite", title: "Rewrite", icon: "arrow.triangle.2.circlepath",
-              instruction: "Rewrite this text so it reads more clearly and naturally."),
-        .init(id: "shorter", title: "Shorter", icon: "arrow.down.right.and.arrow.up.left",
-              instruction: "Make this text much shorter while keeping the key point."),
-        .init(id: "formal", title: "Formal", icon: "briefcase",
-              instruction: "Rewrite this text in a polite, professional tone."),
-        .init(id: "friendly", title: "Friendly", icon: "face.smiling",
-              instruction: "Rewrite this text in a warm, friendly, casual tone."),
-        .init(id: "emoji", title: "Add emoji", icon: "sparkles",
-              instruction: "Add a few fitting emoji to this text without changing the words."),
-    ]
-}
-
 /// State shared by the keyboard controller and its SwiftUI top bar / panel.
 @MainActor
 @Observable
@@ -111,6 +88,8 @@ final class AssistantModel {
     var transformedText: String?
 
     var fieldHasText = false
+    /// The quick-action chips to show, in the user's order (Shared/QuickActions.swift).
+    var quickActions: [QuickAction] = QuickAction.enabled
     var showSuggestionStrip = true
     /// Height of the main top-bar row. Shorter when Seamless background is on: iOS's own
     /// panel already adds ~17 pt above the keyboard, so less of our own space is needed.
@@ -118,6 +97,10 @@ final class AssistantModel {
     /// Extra space above the row's content, to even out the gap above the icons with the gap
     /// between them and the first row of keys (which starts ~9.5 pt below the bar).
     var barLift: CGFloat = 0
+    /// Space between the AI/search field and the row under it (quick actions, suggestions,
+    /// languages, emoji, GIFs). The field is taller than its row, so without this the chips
+    /// sat right against it.
+    static let fieldGap: CGFloat = 8
     /// The arrow in the top bar was tapped: show the tools instead of suggestions.
     var toolbarExpanded = false
 

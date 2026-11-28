@@ -34,6 +34,7 @@
 		95259D14DAB5A6642478A2F6 /* Suggestions.swift in Sources */ = {isa = PBXBuildFile; fileRef = EAE8AE89C1FC7A8D5AFBAFC5 /* Suggestions.swift */; };
 		9748C00E015694FC6AF2BBD4 /* AIPredictor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 881B0739B35561035B1656E8 /* AIPredictor.swift */; };
 		A2897C309CFE359BC7D7A482 /* KeyboardViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = F53C7141B65854379A5F669E /* KeyboardViewController.swift */; };
+		A33113797F78B3DE01941B95 /* QuickActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = D6DBB667BB865BADE1C42FA7 /* QuickActions.swift */; };
 		A473ED01B0610A706D412910 /* SettingsSections.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2FD408940287772D85B963A /* SettingsSections.swift */; };
 		ADDE99A8B6E08256A0B06F65 /* Settings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0221003D25D660BFA1B59BA6 /* Settings.swift */; };
 		AE8B69FDF11B10EDE1F64731 /* WebSearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = D309A2BB00B4EA35E49A30B2 /* WebSearch.swift */; };
@@ -46,6 +47,7 @@
 		C351D5B07717BB7FFA93C984 /* GiphyService.swift in Sources */ = {isa = PBXBuildFile; fileRef = D49556E88482DEEB23102F2B /* GiphyService.swift */; };
 		D660CD35D314EDA420BC45AD /* HapticFeel.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF25AD8056D169DA239A33D1 /* HapticFeel.swift */; };
 		ECDF24CEC36D857AA162587E /* AIService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4604F681629CAF743597D6DA /* AIService.swift */; };
+		F76345648EC24A46DA7917DE /* QuickActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = D6DBB667BB865BADE1C42FA7 /* QuickActions.swift */; };
 		F8DFA79E184F47166A921FBD /* BloopApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A87996005DB1A2ED1BBF21FC /* BloopApp.swift */; };
 		FBB8AE77A55B38AE5EE020A9 /* WebSearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = D309A2BB00B4EA35E49A30B2 /* WebSearch.swift */; };
 /* End PBXBuildFile section */
@@ -104,6 +106,7 @@
 		D309A2BB00B4EA35E49A30B2 /* WebSearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebSearch.swift; sourceTree = "<group>"; };
 		D49556E88482DEEB23102F2B /* GiphyService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GiphyService.swift; sourceTree = "<group>"; };
 		D50B6B850B46B64D4CD3FDCE /* KeyboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardView.swift; sourceTree = "<group>"; };
+		D6DBB667BB865BADE1C42FA7 /* QuickActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickActions.swift; sourceTree = "<group>"; };
 		D799965D4AD235D0ED0B54D0 /* KeyLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyLayout.swift; sourceTree = "<group>"; };
 		D9EBB8644A490D5E4FED40C9 /* GIFPanelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GIFPanelView.swift; sourceTree = "<group>"; };
 		DF25AD8056D169DA239A33D1 /* HapticFeel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HapticFeel.swift; sourceTree = "<group>"; };
@@ -187,6 +190,7 @@
 				C21716AB7CFE929813338CE4 /* ClipboardStore.swift */,
 				D49556E88482DEEB23102F2B /* GiphyService.swift */,
 				DF25AD8056D169DA239A33D1 /* HapticFeel.swift */,
+				D6DBB667BB865BADE1C42FA7 /* QuickActions.swift */,
 				0221003D25D660BFA1B59BA6 /* Settings.swift */,
 				B2FD408940287772D85B963A /* SettingsSections.swift */,
 				3C5C6CE9FD824D8C3B8AD439 /* Theme.swift */,
@@ -320,6 +324,7 @@
 				017FC4F255D5BD55863B9BAE /* Lexicon.swift in Sources */,
 				8500B9EA6F54951119582721 /* NGramModel.swift in Sources */,
 				C18D07FC0CB9BE3C037ABFA8 /* NextWordPredictor.swift in Sources */,
+				A33113797F78B3DE01941B95 /* QuickActions.swift in Sources */,
 				171735E1DEBF8B9004BEF421 /* Settings.swift in Sources */,
 				B8F480A1F34A9A686FEF5E88 /* SettingsSections.swift in Sources */,
 				95259D14DAB5A6642478A2F6 /* Suggestions.swift in Sources */,
@@ -340,6 +345,7 @@
 				00BBF705009E9874310210F3 /* ClipboardStore.swift in Sources */,
 				441DC4251543422618F21005 /* GiphyService.swift in Sources */,
 				54FEEF3878C9715CD5E1840E /* HapticFeel.swift in Sources */,
+				F76345648EC24A46DA7917DE /* QuickActions.swift in Sources */,
 				ADDE99A8B6E08256A0B06F65 /* Settings.swift in Sources */,
 				A473ED01B0610A706D412910 /* SettingsSections.swift in Sources */,
 				63C0A232BA9805C94755E336 /* Theme.swift in Sources */,
