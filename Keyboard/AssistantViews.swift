@@ -43,9 +43,12 @@ struct TopBarView: View {
         .background(Color.clear)
     }
 
-    /// Suggestions (or the Paste chip) are showing → the toolbar shrinks to the edges.
+    /// Typing layout (tools at the edges, suggestions in the middle) once the field has any
+    /// text, so the row doesn't jump back to the full toolbar every time you press space.
+    /// The full toolbar shows only while the field is empty.
     private var showsSuggestions: Bool {
-        model.clipboardFresh || (model.showSuggestionStrip && !model.suggestions.isEmpty)
+        model.clipboardFresh
+            || (model.showSuggestionStrip && (!model.suggestions.isEmpty || model.fieldHasText))
     }
 
     /// Idle: six tools spread across the whole row. Typing: three tools on each side,
