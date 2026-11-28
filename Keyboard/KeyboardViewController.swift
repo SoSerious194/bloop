@@ -565,6 +565,13 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         model.onInsertEmoji = { [weak self] in self?.insertEmoji($0) }
         model.onOpenClipboard = { [weak self] in self?.openClipboard() }
         model.onOpenTranslate = { [weak self] in self?.openTranslate() }
+        model.onSearchTab = { [weak self] tab in
+            guard let self else { return }
+            Haptics.shared.selectionTick()
+            model.searchTab = tab
+            if tab == .images, model.imageResults.isEmpty, !model.imagesLoading { loadImages() }
+        }
+        model.onCopyImage = { [weak self] img in self?.copyImage(img) }
         model.onOpenGIF = { [weak self] in
             Haptics.shared.modifier()
             self?.model.flash("GIF search is coming soon")
@@ -679,6 +686,57 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
             }
         }
         model.onOpenURL = { [weak self] in self?.open($0) }
+    }
+
+    // MARK: Image search
+
+    private var imageTask: Task<Void, Never>?
+
+    /// Images load only when you open the Images tab (saves data and keyboard memory).
+    private func loadImages() {
+        let q = model.query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard hasFullAccess, !q.isEmpty else { return }
+        imageTask?.cancel()
+        model.imagesLoading = true
+        model.imagesError = nil
+        imageTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                let images = try await ImageSearch.search(q)
+                guard !Task.isCancelled else { return }
+                model.imageResults = images
+            } catch is CancellationError {
+            } catch {
+                model.imagesError = "No images found."
+            }
+            model.imagesLoading = false
+        }
+    }
+
+    /// Long-press / "Copy image": puts the picture on the clipboard (keyboards can't insert
+    /// images directly) and adds it to the clipboard history.
+    private func copyImage(_ img: ImageResult) {
+        guard hasFullAccess else {
+            model.flash("Turn on Full Access to copy images")
+            return
+        }
+        Haptics.shared.longPress()
+        model.flash("Copying image…")
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                let (data, uti) = try await ImageSearch.clipboardData(for: img)
+                UIPasteboard.general.setData(data, forPasteboardType: uti)
+                capturedChangeCount = UIPasteboard.general.changeCount
+                markClipboardSeen()
+                ClipboardStore.shared.addImage(data: data)
+                Haptics.shared.success()
+                model.flash("Image copied. Touch and hold the text field, then tap Paste.")
+            } catch {
+                Haptics.shared.failure()
+                model.flash("Couldn't copy that image")
+            }
+        }
     }
 
     // MARK: Translate
@@ -986,16 +1044,9 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
                 self.model.results = results
                 self.model.isWorking = false
                 Haptics.shared.success()
-                guard AIService.onDeviceUnavailableReason == nil || BloopSettings.aiModel == .privateCloud else { return }
-                self.model.isSummarizing = true
-                for try await partial in AIService.stream(.summarize(query: q, sources: results)) {
-                    self.model.summary = partial
-                }
-                self.model.isSummarizing = false
             } catch is CancellationError {
             } catch {
                 self.model.isWorking = false
-                self.model.isSummarizing = false
                 if self.model.results.isEmpty { self.model.error = error.localizedDescription }
             }
         }

@@ -14,6 +14,19 @@ struct BloopApp: App {
     /// Debug aid: launch with `-aiSelfTest` to run one AI request and log the result.
     private static func selfTestIfRequested() async {
         #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-imageSearchSelfTest") {
+            do {
+                let images = try await ImageSearch.search("golden retriever")
+                print("[selftest] images:", images.count, "first:", images.first?.source ?? "-", images.first?.imageURL ?? "-")
+                if let first = images.first {
+                    let (data, uti) = try await ImageSearch.clipboardData(for: first)
+                    print("[selftest] clipboard data:", data.count, "bytes", uti)
+                }
+            } catch {
+                print("[selftest] image search error:", error.localizedDescription)
+            }
+            return
+        }
         if ProcessInfo.processInfo.arguments.contains("-languagesSelfTest") {
             let apple = await TranslateService.appleTranslationCodes().sorted()
             print("[selftest] translation languages (\(apple.count)):", apple.joined(separator: " "))

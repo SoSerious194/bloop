@@ -483,13 +483,19 @@ struct AssistantPanelView: View {
             if !model.hasFullAccess && model.kind == .search {
                 notice("Web search needs Full Access: Settings → General → Keyboard → Keyboards → Bloop → Allow Full Access.")
             }
+            if model.kind == .search, model.hasFullAccess { searchTabs }
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    if model.kind == .search { searchContent } else { askContent }
+                    if model.kind == .search {
+                        if model.searchTab == .images { imagesContent } else { searchContent }
+                    } else {
+                        askContent
+                    }
                 }
                 .padding(14)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .scrollEdgeEffectHidden(true, for: .top)
             if model.kind == .ask, !model.answer.isEmpty, !model.isWorking {
                 actionBar(for: model.answer)
             }
@@ -507,7 +513,11 @@ struct AssistantPanelView: View {
                     .transition(.opacity)
             }
         }
+        .overlay {
+            if let image = model.previewImage { imagePreview(image) }
+        }
         .animation(.easeOut(duration: 0.2), value: model.flashMessage)
+        .animation(.easeOut(duration: 0.2), value: model.previewImage)
     }
 
     // Ask
@@ -548,7 +558,6 @@ struct AssistantPanelView: View {
         } else if model.results.isEmpty {
             thinking("Searching…")
         } else {
-            summaryCard
             ForEach(model.results) { r in resultRow(r) }
             if let url = WebSearch.browserURL(for: model.query) {
                 Button { model.onOpenURL(url) } label: {
@@ -562,30 +571,101 @@ struct AssistantPanelView: View {
         }
     }
 
-    private var summaryCard: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Label("AI overview", systemImage: "sparkles")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(model.theme.swiftUIAccent)
-            if model.summary.isEmpty {
-                if model.isSummarizing {
-                    ProgressView().controlSize(.small)
-                } else if let reason = model.aiUnavailableReason {
-                    Text(reason).font(.footnote).foregroundStyle(model.theme.swiftUISecondary)
-                }
-            } else {
-                Text(model.summary).font(.system(size: 15))
-                if !model.isSummarizing {
-                    HStack(spacing: 10) {
-                        pill("Insert", "text.insert", small: true) { model.onInsert(model.summary) }
-                        pill("Copy", "doc.on.doc", small: true) { model.onCopy(model.summary) }
+    // Images
+
+    private var searchTabs: some View {
+        HStack(spacing: 8) {
+            tabPill("All", "magnifyingglass", .all)
+            tabPill("Images", "photo.on.rectangle", .images)
+            Spacer()
+        }
+        .padding(.horizontal, 14)
+        .padding(.top, 8)
+    }
+
+    private func tabPill(_ title: String, _ icon: String, _ tab: SearchTab) -> some View {
+        let on = model.searchTab == tab
+        return Button { model.onSearchTab(tab) } label: {
+            Label(title, systemImage: icon)
+                .font(.system(size: 14, weight: .semibold))
+                .padding(.horizontal, 12)
+                .frame(height: 30)
+                .foregroundStyle(on ? Color.white : model.theme.swiftUIText)
+                .background(Capsule().fill(on ? model.theme.swiftUIAccent : model.theme.swiftUIKey))
+        }
+        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder private var imagesContent: some View {
+        if model.imagesLoading && model.imageResults.isEmpty {
+            thinking("Finding images…")
+        } else if let error = model.imagesError, model.imageResults.isEmpty {
+            errorView(error)
+        } else {
+            Text("Tap to preview · Touch and hold to copy")
+                .font(.caption)
+                .foregroundStyle(model.theme.swiftUISecondary)
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 6) {
+                ForEach(model.imageResults) { img in imageCell(img) }
+            }
+        }
+    }
+
+    private func imageCell(_ img: ImageResult) -> some View {
+        Color.clear
+            .aspectRatio(1, contentMode: .fit)
+            .overlay {
+                AsyncImage(url: URL(string: img.thumbnailURL)) { phase in
+                    switch phase {
+                    case .success(let image): image.resizable().scaledToFill()
+                    case .failure: Image(systemName: "photo").foregroundStyle(model.theme.swiftUISecondary)
+                    default: model.theme.swiftUIKey
                     }
                 }
             }
+            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 8))
+            .onTapGesture { model.previewImage = img }
+            .onLongPressGesture(minimumDuration: 0.4) { model.onCopyImage(img) }
+            .accessibilityLabel(img.title.isEmpty ? "Image" : img.title)
+            .accessibilityHint("Double-tap to preview. Touch and hold to copy.")
+            .accessibilityAddTraits(.isButton)
+    }
+
+    private func imagePreview(_ img: ImageResult) -> some View {
+        ZStack {
+            Color.black.opacity(0.55)
+                .ignoresSafeArea()
+                .onTapGesture { model.previewImage = nil }
+            VStack(spacing: 10) {
+                AsyncImage(url: URL(string: img.thumbnailURL)) { phase in
+                    if case .success(let image) = phase {
+                        image.resizable().scaledToFit()
+                    } else {
+                        ProgressView().tint(.white)
+                    }
+                }
+                .frame(maxHeight: 150)
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                Text(img.source.isEmpty ? img.title : "\(img.title) · \(img.source)")
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.85))
+                    .lineLimit(1)
+                HStack(spacing: 10) {
+                    pill("Copy image", "doc.on.doc", primary: true) {
+                        model.onCopyImage(img)
+                        model.previewImage = nil
+                    }
+                    pill("Copy link", "link") {
+                        if let u = URL(string: img.pageURL) { model.onOpenURL(u) }
+                        model.previewImage = nil
+                    }
+                }
+                .padding(.horizontal, 20)
+            }
+            .padding(12)
         }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(model.theme.swiftUIKey))
+        .transition(.opacity)
     }
 
     private func resultRow(_ r: SearchResult) -> some View {

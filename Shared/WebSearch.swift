@@ -137,3 +137,116 @@ enum WebSearch {
         return t.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
+
+// MARK: - Image search
+
+struct ImageResult: Identifiable, Hashable, Sendable {
+    var id: String { imageURL }
+    let title: String
+    let thumbnailURL: String
+    let imageURL: String
+    let pageURL: String
+    let source: String
+}
+
+/// Free image search through official APIs (no scraping):
+/// • Brave Image Search when you've added a Brave key (full web results)
+/// • Otherwise Openverse (openly licensed images), then Wikimedia Commons as a fallback
+enum ImageSearch {
+    private static let session: URLSession = {
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.timeoutIntervalForRequest = 10
+        cfg.httpAdditionalHeaders = ["User-Agent": "BloopKeyboard/1.0 (iOS keyboard)"]
+        return URLSession(configuration: cfg)
+    }()
+
+    static func search(_ query: String) async throws -> [ImageResult] {
+        let key = BloopSettings.braveSearchKey
+        if !key.isEmpty, let r = try? await brave(query, key: key), !r.isEmpty { return r }
+        if let r = try? await openverse(query), !r.isEmpty { return r }
+        let r = try await commons(query)
+        if r.isEmpty { throw WebSearchError.noResults }
+        return r
+    }
+
+    private static func json(_ url: URL, headers: [String: String] = [:]) async throws -> [String: Any] {
+        var req = URLRequest(url: url)
+        headers.forEach { req.setValue($1, forHTTPHeaderField: $0) }
+        let (data, resp) = try await session.data(for: req)
+        if let http = resp as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+            throw WebSearchError.http(http.statusCode)
+        }
+        return (try JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
+    }
+
+    private static func brave(_ q: String, key: String) async throws -> [ImageResult] {
+        var c = URLComponents(string: "https://api.search.brave.com/res/v1/images/search")!
+        c.queryItems = [.init(name: "q", value: q), .init(name: "count", value: "30"), .init(name: "safesearch", value: "strict")]
+        let j = try await json(c.url!, headers: ["X-Subscription-Token": key, "Accept": "application/json"])
+        return (j["results"] as? [[String: Any]] ?? []).compactMap { r in
+            guard let thumb = (r["thumbnail"] as? [String: Any])?["src"] as? String,
+                  let full = (r["properties"] as? [String: Any])?["url"] as? String else { return nil }
+            let page = r["url"] as? String ?? full
+            return ImageResult(title: WebSearch.clean(r["title"] as? String ?? ""), thumbnailURL: thumb,
+                               imageURL: full, pageURL: page, source: r["source"] as? String ?? URL(string: page)?.host() ?? "")
+        }
+    }
+
+    private static func openverse(_ q: String) async throws -> [ImageResult] {
+        var c = URLComponents(string: "https://api.openverse.org/v1/images/")!
+        // Anonymous requests may ask for at most 20 results.
+        c.queryItems = [.init(name: "q", value: q), .init(name: "page_size", value: "20"), .init(name: "mature", value: "false")]
+        let j = try await json(c.url!)
+        return (j["results"] as? [[String: Any]] ?? []).compactMap { r in
+            guard let full = r["url"] as? String, let thumb = r["thumbnail"] as? String else { return nil }
+            return ImageResult(title: r["title"] as? String ?? "", thumbnailURL: thumb, imageURL: full,
+                               pageURL: r["foreign_landing_url"] as? String ?? full,
+                               source: (r["source"] as? String ?? "openverse").capitalized)
+        }
+    }
+
+    private static func commons(_ q: String) async throws -> [ImageResult] {
+        var c = URLComponents(string: "https://commons.wikimedia.org/w/api.php")!
+        c.queryItems = [
+            .init(name: "action", value: "query"), .init(name: "generator", value: "search"),
+            .init(name: "gsrnamespace", value: "6"), .init(name: "gsrsearch", value: q),
+            .init(name: "gsrlimit", value: "30"), .init(name: "prop", value: "imageinfo"),
+            .init(name: "iiprop", value: "url|mime"), .init(name: "iiurlwidth", value: "300"),
+            .init(name: "format", value: "json"),
+        ]
+        let j = try await json(c.url!)
+        let pages = ((j["query"] as? [String: Any])?["pages"] as? [String: [String: Any]] ?? [:])
+            .values.sorted { ($0["index"] as? Int ?? 0) < ($1["index"] as? Int ?? 0) }
+        return pages.compactMap { p in
+            guard let info = (p["imageinfo"] as? [[String: Any]])?.first,
+                  let mime = info["mime"] as? String, mime.hasPrefix("image/"), mime != "image/svg+xml",
+                  let thumb = info["thumburl"] as? String, let full = info["url"] as? String else { return nil }
+            let title = (p["title"] as? String ?? "").replacingOccurrences(of: "File:", with: "")
+            return ImageResult(title: title, thumbnailURL: thumb, imageURL: full,
+                               pageURL: info["descriptionurl"] as? String ?? full, source: "Wikimedia Commons")
+        }
+    }
+
+    /// Downloads an image for the clipboard: keeps PNG/JPEG/GIF bytes as-is (GIFs stay animated);
+    /// very large or other formats are downscaled to a JPEG without a full decode.
+    static func clipboardData(for result: ImageResult) async throws -> (data: Data, uti: String) {
+        guard let url = URL(string: result.imageURL) else { throw WebSearchError.noResults }
+        var (data, resp) = try await session.data(from: url)
+        if (resp as? HTTPURLResponse)?.statusCode ?? 200 >= 400 || data.isEmpty,
+           let thumb = URL(string: result.thumbnailURL) {
+            (data, resp) = try await session.data(from: thumb)   // fall back to the preview size
+        }
+        let mime = (resp as? HTTPURLResponse)?.mimeType ?? ""
+        let small = data.count < 6_000_000
+        switch mime {
+        case "image/png" where small: return (data, "public.png")
+        case "image/jpeg" where small: return (data, "public.jpeg")
+        case "image/gif" where data.count < 10_000_000: return (data, "com.compuserve.gif")
+        default:
+            guard let jpeg = ClipboardStore.downscaledJPEG(data, maxPixels: 2048) else {
+                throw WebSearchError.noResults
+            }
+            return (jpeg, "public.jpeg")
+        }
+    }
+}

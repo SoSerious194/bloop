@@ -3,6 +3,8 @@ import Observation
 
 enum AssistantKind: Equatable { case ask, search, emoji, translate }
 
+enum SearchTab: Equatable { case all, images }
+
 /// A one-tap action on the text already in the field.
 struct QuickAction: Identifiable, Hashable {
     let id: String
@@ -55,6 +57,12 @@ final class AssistantModel {
     var isWorking = false
     var error: String?
     var results: [SearchResult] = []
+    var searchTab: SearchTab = .all
+    var imageResults: [ImageResult] = []
+    var imagesLoading = false
+    var imagesError: String?
+    /// Image shown large after a tap (long-press copies straight away).
+    var previewImage: ImageResult?
     var summary = ""
     var isSummarizing = false
     /// Set when the answer came from a quick action on the field's text (so "Replace" makes sense).
@@ -114,6 +122,8 @@ final class AssistantModel {
     var onOpenClipboard: () -> Void = {}
     var onOpenTranslate: () -> Void = {}
     var onOpenGIF: () -> Void = {}
+    var onSearchTab: (SearchTab) -> Void = { _ in }
+    var onCopyImage: (ImageResult) -> Void = { _ in }
     var onPickLanguage: (_ source: Bool) -> Void = { _ in }
     var onSelectLanguage: (String) -> Void = { _ in }
     var onSwapLanguages: () -> Void = {}
@@ -134,6 +144,11 @@ final class AssistantModel {
         answer = ""
         error = nil
         results = []
+        searchTab = .all
+        imageResults = []
+        imagesLoading = false
+        imagesError = nil
+        previewImage = nil
         summary = ""
         isWorking = false
         isSummarizing = false

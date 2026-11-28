@@ -125,14 +125,14 @@ final class ClipboardStore {
         return image
     }
 
-    private static func thumbOptions(_ maxPixels: Int) -> CFDictionary {
+    nonisolated private static func thumbOptions(_ maxPixels: Int) -> CFDictionary {
         [kCGImageSourceCreateThumbnailFromImageAlways: true,
          kCGImageSourceCreateThumbnailWithTransform: true,
          kCGImageSourceThumbnailMaxPixelSize: maxPixels] as CFDictionary
     }
 
     /// Decodes only as much as needed (ImageIO thumbnailing), then re-encodes as JPEG.
-    static func downscaledJPEG(_ data: Data, maxPixels: Int) -> Data? {
+    nonisolated static func downscaledJPEG(_ data: Data, maxPixels: Int) -> Data? {
         guard let src = CGImageSourceCreateWithData(data as CFData, nil),
               let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, thumbOptions(maxPixels)) else { return nil }
         let out = NSMutableData()
