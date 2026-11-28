@@ -31,6 +31,10 @@ enum WebSearch {
     }()
 
     static func search(_ query: String) async throws -> [SearchResult] {
+        if SerpApi.enabled {
+            // Google results; surface SerpApi problems (bad key, quota) instead of silently switching.
+            return try await SerpApi.web(query)
+        }
         let key = BloopSettings.braveSearchKey
         if !key.isEmpty, let brave = try? await brave(query, key: key), !brave.isEmpty {
             return brave
@@ -161,6 +165,7 @@ enum ImageSearch {
     }()
 
     static func search(_ query: String) async throws -> [ImageResult] {
+        if SerpApi.enabled { return try await SerpApi.images(query) }
         let key = BloopSettings.braveSearchKey
         if !key.isEmpty, let r = try? await brave(query, key: key), !r.isEmpty { return r }
         if let r = try? await openverse(query), !r.isEmpty { return r }
@@ -248,5 +253,83 @@ enum ImageSearch {
             }
             return (jpeg, "public.jpeg")
         }
+    }
+}
+
+
+// MARK: - Google results via SerpApi
+
+/// Google web and Google Images results through SerpApi (serpapi.com), using your key.
+/// Google no longer offers a search API to new apps, so this is how Bloop gets Google results.
+enum SerpApi {
+    static var enabled: Bool { !BloopSettings.serpApiKey.isEmpty }
+
+    private static let session: URLSession = {
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.timeoutIntervalForRequest = 12
+        return URLSession(configuration: cfg)
+    }()
+
+    enum Failure: LocalizedError {
+        case message(String)
+        var errorDescription: String? { if case .message(let m) = self { m } else { nil } }
+    }
+
+    private static func call(_ params: [String: String]) async throws -> [String: Any] {
+        var c = URLComponents(string: "https://serpapi.com/search.json")!
+        c.queryItems = (params.merging(["api_key": BloopSettings.serpApiKey]) { a, _ in a })
+            .map { URLQueryItem(name: $0.key, value: $0.value) }
+        let (data, resp) = try await session.data(from: c.url!)
+        let json = (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
+        if let err = json["error"] as? String {
+            let lower = err.lowercased()
+            if lower.contains("invalid api key") { throw Failure.message("Your SerpApi key wasn't accepted.") }
+            if lower.contains("run out") || lower.contains("limit") {
+                throw Failure.message("You've used this month's free Google searches (SerpApi).")
+            }
+            if lower.contains("hasn't returned any results") { throw WebSearchError.noResults }
+            throw Failure.message("Google search failed: \(err)")
+        }
+        if let http = resp as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+            throw WebSearchError.http(http.statusCode)
+        }
+        return json
+    }
+
+    static func web(_ q: String) async throws -> [SearchResult] {
+        let j = try await call(["engine": "google", "q": q, "num": "10", "safe": "active"])
+        var out: [SearchResult] = []
+        // Google's quick answer, when it has one.
+        if let box = j["answer_box"] as? [String: Any] {
+            let answer = (box["answer"] as? String) ?? (box["snippet"] as? String) ?? (box["result"] as? String)
+            if let answer, !answer.isEmpty {
+                let link = box["link"] as? String ?? WebSearch.browserURL(for: q)?.absoluteString ?? ""
+                out.append(SearchResult(title: box["title"] as? String ?? "Answer", url: link, snippet: answer, source: "Google"))
+            }
+        }
+        if out.isEmpty, let kg = j["knowledge_graph"] as? [String: Any],
+           let desc = kg["description"] as? String, !desc.isEmpty {
+            let link = (kg["source"] as? [String: Any])?["link"] as? String ?? WebSearch.browserURL(for: q)?.absoluteString ?? ""
+            out.append(SearchResult(title: kg["title"] as? String ?? q, url: link, snippet: desc, source: "Google"))
+        }
+        for r in j["organic_results"] as? [[String: Any]] ?? [] {
+            guard let title = r["title"] as? String, let link = r["link"] as? String else { continue }
+            let host = URL(string: link)?.host()?.replacingOccurrences(of: "www.", with: "") ?? ""
+            out.append(SearchResult(title: title, url: link, snippet: r["snippet"] as? String ?? "",
+                                    source: r["source"] as? String ?? host))
+        }
+        if out.isEmpty { throw WebSearchError.noResults }
+        return out
+    }
+
+    static func images(_ q: String) async throws -> [ImageResult] {
+        let j = try await call(["engine": "google_images", "q": q, "safe": "active"])
+        let results = (j["images_results"] as? [[String: Any]] ?? []).prefix(30).compactMap { r -> ImageResult? in
+            guard let thumb = r["thumbnail"] as? String, let full = r["original"] as? String else { return nil }
+            return ImageResult(title: r["title"] as? String ?? "", thumbnailURL: thumb, imageURL: full,
+                               pageURL: r["link"] as? String ?? full, source: r["source"] as? String ?? "Google")
+        }
+        if results.isEmpty { throw WebSearchError.noResults }
+        return Array(results)
     }
 }

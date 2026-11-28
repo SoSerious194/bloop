@@ -60,6 +60,18 @@ struct BloopApp: App {
             print("[selftest] beta summary ok=\(ok.joined(separator: ",")) bad=\(bad.joined(separator: ","))")
             return
         }
+        if ProcessInfo.processInfo.arguments.contains("-googleSearchSelfTest") {
+            print("[selftest] serpapi key set:", SerpApi.enabled)
+            do {
+                let web = try await WebSearch.search("eiffel tower height")
+                print("[selftest] google web:", web.count, web.prefix(3).map { "\($0.source): \($0.title)" })
+                let imgs = try await ImageSearch.search("golden retriever")
+                print("[selftest] google images:", imgs.count, imgs.first?.source ?? "-")
+            } catch {
+                print("[selftest] google error:", error.localizedDescription)
+            }
+            return
+        }
         if ProcessInfo.processInfo.arguments.contains("-gifSelfTest") {
             print("[selftest] giphy key set:", GiphyService.hasKey)
             do {
@@ -142,6 +154,7 @@ struct ContentView: View {
     @AppStorage("aiModel", store: BloopSettings.defaults) private var aiModel = AIModelChoice.onDevice.rawValue
     @AppStorage("braveSearchKey", store: BloopSettings.defaults) private var braveKey = ""
     @AppStorage(BloopSettings.Key.giphyKey, store: BloopSettings.defaults) private var giphyKey = ""
+    @AppStorage(BloopSettings.Key.serpApiKey, store: BloopSettings.defaults) private var serpApiKey = ""
 
     @State private var tryText = ""
     @FocusState private var tryFocused: Bool
@@ -255,14 +268,17 @@ struct ContentView: View {
 
     private var searchSection: some View {
         Section {
+            SecureField("SerpApi key (Google results)", text: $serpApiKey)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            Link("Get a free SerpApi key (250 searches a month)", destination: URL(string: "https://serpapi.com/manage-api-key")!)
             SecureField("Brave Search API key (optional)", text: $braveKey)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
-            Link("Get a free key", destination: URL(string: "https://brave.com/search/api/")!)
         } header: {
             Text("Web search")
         } footer: {
-            Text("Tap \(Image(systemName: "magnifyingglass")) on the keyboard. Without a key, results come from Wikipedia and DuckDuckGo Instant Answers. With a Brave key you get full web results. Either way, Apple Intelligence writes a short overview.")
+            Text("With a SerpApi key, web and image search show Google's results (each search uses one of your 250 free monthly searches; repeating a search within an hour is free). Without it, results come from Wikipedia and DuckDuckGo (or Brave with a key), and images from Openverse.")
         }
     }
 }

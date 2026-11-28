@@ -90,6 +90,7 @@ enum BloopSettings {
         static let model = "aiModel"
         static let braveKey = "braveSearchKey"
         static let giphyKey = "giphyKey"
+        static let serpApiKey = "serpApiKey"
         static let recentGIFs = "recentGIFs"
         static let translateSource = "translateSource"
         static let translateTarget = "translateTarget"
@@ -182,6 +183,11 @@ enum BloopSettings {
     static var googleTranslateKey: String {
         get { defaults.string(forKey: Key.googleTranslateKey) ?? "" }
         set { defaults.set(newValue.trimmingCharacters(in: .whitespacesAndNewlines), forKey: Key.googleTranslateKey) }
+    }
+    /// SerpApi key: Google web and image results (250 free searches a month).
+    static var serpApiKey: String {
+        get { defaults.string(forKey: Key.serpApiKey) ?? "" }
+        set { defaults.set(newValue.trimmingCharacters(in: .whitespacesAndNewlines), forKey: Key.serpApiKey) }
     }
     /// GIPHY API key (free from developers.giphy.com).
     static var giphyKey: String {
