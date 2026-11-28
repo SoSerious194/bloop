@@ -7,10 +7,16 @@ struct EmojiPanelView: View {
     private let store = EmojiStore.shared
 
     @State private var visibleSection: String?
-    @State private var jumpTarget: String?
+    @State private var position = ScrollPosition()
     @State private var tonePicker: EmojiItem?
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 0), count: 8)
+
+    // Fixed heights so the grid's layout is known up front: no height guesses that get
+    // corrected mid-scroll (which made scrolling jitter and snap back).
+    private static let rowHeight: CGFloat = 44
+    private static let headerHeight: CGFloat = 32
+    private static let emptyHeight: CGFloat = 46
 
     private var sections: [EmojiCategory] {
         let recents = model.recentEmoji.compactMap { e -> EmojiItem? in
@@ -23,14 +29,27 @@ struct EmojiPanelView: View {
         return [mostUsed] + store.categories
     }
 
+    /// Where each section starts, from the fixed heights above.
+    private static func offsets(_ sections: [EmojiCategory]) -> [CGFloat] {
+        var y: CGFloat = 0
+        return sections.map { section in
+            defer {
+                let rows = (section.items.count + 7) / 8
+                y += headerHeight + (section.items.isEmpty ? emptyHeight : CGFloat(rows) * rowHeight)
+            }
+            return y
+        }
+    }
+
     var body: some View {
         let t = model.theme
+        let sections = sections
         VStack(spacing: 0) {
             ZStack(alignment: .top) {
-                grid
+                grid(sections)
                 if let item = tonePicker { toneBar(item) }
             }
-            tabBar
+            tabBar(sections)
         }
         .foregroundStyle(t.swiftUIText)
         .background(Color.clear)
@@ -38,55 +57,67 @@ struct EmojiPanelView: View {
 
     // MARK: Grid
 
-    private var grid: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 4) {
-                    ForEach(sections) { section in
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(section.name)
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(model.theme.swiftUISecondary)
-                                .padding(.horizontal, 12)
-                                .padding(.top, 10)
-                            if section.items.isEmpty {
-                                Text("The emoji you use most will show up here.")
-                                    .font(.footnote)
-                                    .foregroundStyle(model.theme.swiftUISecondary)
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 14)
-                            } else {
-                                LazyVGrid(columns: columns, spacing: 0) {
-                                    ForEach(section.items, id: \.emoji) { item in cell(item) }
-                                }
-                                .padding(.horizontal, 4)
-                            }
-                        }
-                        .id(section.id)
+    private func grid(_ sections: [EmojiCategory]) -> some View {
+        let offsets = Self.offsets(sections)
+        return ScrollView {
+            LazyVGrid(columns: columns, spacing: 0) {
+                ForEach(sections) { section in
+                    Section {
+                        ForEach(section.items, id: \.emoji) { item in cell(item) }
+                    } header: {
+                        header(section)
                     }
                 }
-                .scrollTargetLayout()
             }
-            // iOS 26's soft scroll-edge blur looked like a shadow over the first heading.
-            .scrollEdgeEffectHidden(true, for: .all)
-            .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.05) { ids in
-                if let first = ids.first { visibleSection = first }
-            }
-            .onChange(of: jumpTarget) { _, target in
-                guard let target else { return }
-                proxy.scrollTo(target, anchor: .top)
-                visibleSection = target
-                jumpTarget = nil
-            }
-            .onAppear { visibleSection = sections.first?.id }
+            .padding(.horizontal, 4)
         }
+        .scrollPosition($position)
+        // iOS 26's soft scroll-edge blur looked like a shadow over the first heading.
+        .scrollEdgeEffectHidden(true, for: .all)
+        // Only reports a change when the section under the top edge changes, so scrolling
+        // doesn't re-render the panel every frame.
+        .onScrollGeometryChange(for: String?.self) { geo in
+            let y = geo.contentOffset.y + geo.contentInsets.top + 1
+            let i = offsets.lastIndex { $0 <= y } ?? 0
+            return sections.indices.contains(i) ? sections[i].id : nil
+        } action: { _, id in
+            if let id, id != visibleSection { visibleSection = id }
+        }
+        .onAppear { visibleSection = sections.first?.id }
+    }
+
+    private func header(_ section: EmojiCategory) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(section.name)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(model.theme.swiftUISecondary)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                .padding(.bottom, 6)
+                .frame(height: Self.headerHeight)
+            if section.items.isEmpty {
+                Text("The emoji you use most will show up here.")
+                    .font(.footnote)
+                    .foregroundStyle(model.theme.swiftUISecondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(height: Self.emptyHeight)
+            }
+        }
+        .padding(.horizontal, 8)
+    }
+
+    private func jump(to id: String, in sections: [EmojiCategory]) {
+        guard let i = sections.firstIndex(where: { $0.id == id }) else { return }
+        tonePicker = nil
+        position.scrollTo(y: Self.offsets(sections)[i])
+        visibleSection = id
     }
 
     private func cell(_ item: EmojiItem) -> some View {
         let shown = store.display(item, tone: model.skinTone)
         return Text(shown)
             .font(.system(size: 30))
-            .frame(maxWidth: .infinity, minHeight: 44)
+            .frame(maxWidth: .infinity)
+            .frame(height: Self.rowHeight)
             .contentShape(Rectangle())
             .onTapGesture {
                 tonePicker = nil
@@ -126,7 +157,7 @@ struct EmojiPanelView: View {
 
     // MARK: Bottom bar
 
-    private var tabBar: some View {
+    private func tabBar(_ sections: [EmojiCategory]) -> some View {
         HStack(spacing: 0) {
             Button { model.onClose() } label: {
                 Text("ABC")
@@ -139,7 +170,7 @@ struct EmojiPanelView: View {
 
             ForEach(sections) { section in
                 let selected = visibleSection == section.id
-                Button { jumpTarget = section.id } label: {
+                Button { jump(to: section.id, in: sections) } label: {
                     Image(systemName: section.icon)
                         .font(.system(size: 15, weight: selected ? .bold : .regular))
                         .foregroundStyle(selected ? model.theme.swiftUIAccent : model.theme.swiftUISecondary)

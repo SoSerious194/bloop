@@ -106,26 +106,31 @@ private struct ThemeGallery: View {
     @AppStorage(TactileKeys.keyBorders, store: BloopSettings.defaults) private var keyBorders = true
     @AppStorage(TactileKeys.seamless, store: BloopSettings.defaults) private var seamless = true
 
+    /// Starts on the chosen theme. `scrollPosition(id:)` only moves this strip; the old
+    /// `ScrollViewReader.scrollTo` also scrolled the whole settings page back up to this row
+    /// whenever the row reappeared, which made the page jitter and snap back.
+    @State private var scrolledID: String? =
+        BloopSettings.defaults.string(forKey: TactileKeys.theme) ?? KeyboardTheme.systemID
+
     var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 12) {
-                    ForEach(KeyboardTheme.gallery) { theme in
-                        ThemeTile(theme: theme, selected: theme.id == themeID, keyBorders: keyBorders, seamless: seamless)
-                            .id(theme.id)
-                            .onTapGesture {
-                                guard themeID != theme.id else { return }
-                                themeID = theme.id
-                                UISelectionFeedbackGenerator().selectionChanged()
-                                onChange()
-                            }
-                    }
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 12) {
+                ForEach(KeyboardTheme.gallery) { theme in
+                    ThemeTile(theme: theme, selected: theme.id == themeID, keyBorders: keyBorders, seamless: seamless)
+                        .id(theme.id)
+                        .onTapGesture {
+                            guard themeID != theme.id else { return }
+                            themeID = theme.id
+                            UISelectionFeedbackGenerator().selectionChanged()
+                            onChange()
+                        }
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 4)
             }
-            .onAppear { proxy.scrollTo(themeID, anchor: .center) }
+            .scrollTargetLayout()
+            .padding(.horizontal, 16)
+            .padding(.vertical, 4)
         }
+        .scrollPosition(id: $scrolledID, anchor: .center)
     }
 }
 
@@ -231,3 +236,4 @@ private struct SettingToggle: View {
         .onChange(of: value) { _, _ in onChange() }
     }
 }
+

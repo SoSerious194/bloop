@@ -349,6 +349,10 @@ struct TranslateSection: View {
     @AppStorage(BloopSettings.Key.googleTranslateKey, store: BloopSettings.defaults) private var googleKey = ""
     @State private var downloadConfig: TranslationSession.Configuration?
     @State private var status: LanguageAvailability.Status?
+    /// The language pair `status` belongs to. Form rows come and go as you scroll, which
+    /// re-runs `.task`; re-checking (and flashing a spinner) each time changed the row's
+    /// height mid-scroll and made the page jump.
+    @State private var statusPair: String?
 
     /// Apple needs an explicit source; "Detect" downloads from English.
     private var downloadSource: String { source.isEmpty ? "en" : source }
@@ -404,14 +408,20 @@ struct TranslateSection: View {
             nonisolated(unsafe) let session = session
             try? await session.prepareTranslation()   // shows Apple's download prompt
             await MainActor.run { downloadConfig = nil }
-            await refreshStatus()
+            await refreshStatus(force: true)
         }
     }
 
-    private func refreshStatus() async {
+    private func refreshStatus(force: Bool = false) async {
         guard !target.isEmpty else { return }
-        status = nil
-        status = await LanguageAvailability().status(from: Locale.Language(identifier: downloadSource),
-                                                     to: Locale.Language(identifier: target))
+        let pair = "\(downloadSource)>\(target)"
+        guard force || pair != statusPair || status == nil else { return }
+        if pair != statusPair { status = nil }   // spinner only when the languages changed
+        let new = await LanguageAvailability().status(from: Locale.Language(identifier: downloadSource),
+                                                      to: Locale.Language(identifier: target))
+        guard !Task.isCancelled else { return }
+        statusPair = pair
+        if new != status { status = new }
     }
 }
+
