@@ -13,17 +13,40 @@ struct SwipeDecoder {
     /// Width of one letter key, used as the distance unit.
     let keyWidth: CGFloat
 
+    /// Tuned with Tools/SwipeBench --tune on 700 words of synthetic swipes (built from the error
+    /// pattern of real iPhone swipes), words in real sentences and 23 logged real swipes; checked
+    /// on all 2,000 words: 91.0% right first time (was 84.5%), 95.3% in sentences (was 87.7%).
     struct Weights {
-        var location: Double = 1.0
+        var location: Double = 0.835
         var alignment: Double = 2.2
-        var frequency: Double = 0.075
-        var lengthMismatch: Double = 0.18
+        var frequency: Double = 0.09
+        var lengthMismatch: Double = 0.035
+        /// Touch-down and lift-off are the most precise points of a swipe (fingers cut the corners
+        /// in between), so a word whose first or last key isn't under them pays extra. Without
+        /// these, "glide" lost to "flow" (started on g, f is next door) and to "glider".
+        var start: Double = 2.0
+        var end: Double = 2.33
+        /// Lift-off errors run along the finger's heading: it overshoots the last key or lifts
+        /// early, up to a key short ("rest" lifted near the r). That part of the error counts
+        /// this much (0…1); sideways errors count fully.
+        var endAlong: Double = 0.72
+        /// Bonus for words the next-word model expects here ("the" vs "there", "he" vs "her"
+        /// trace the same shape). The best guess gets the full bonus, the next half, and so on.
+        var context: Double = 0.74
+        /// Shape channel: the same comparison as `location` after centring both paths, so a
+        /// swipe drawn a little off to one side still matches its word's shape.
+        var shape: Double = 0.69
+        /// How far (in key widths) a letter's key may be from the path and still count as
+        /// passed, and how close is free.
+        var reach: Double = 1.83
+        var slack: Double = 0.54
     }
     var weights = Weights()
 
     private static let samples = 32
 
-    func decode(_ rawPath: [CGPoint], lexicon: Lexicon, limit: Int = 5) -> [String] {
+    /// `expected`: likely next words from the text before the cursor, best first.
+    func decode(_ rawPath: [CGPoint], lexicon: Lexicon, limit: Int = 5, expected: [String] = []) -> [String] {
         guard rawPath.count >= 2, keyCenters.count == 26, keyWidth > 0 else { return [] }
         let unit = Double(keyWidth)
         // Even spacing (~0.2 key) keeps the alignment step fast and speed-independent.
@@ -32,9 +55,24 @@ struct SwipeDecoder {
         let keys = keyCenters.map { SIMD2(Double($0.x) / unit, Double($0.y) / unit) }
         let userLength = Self.length(path)
         let userSampled = Self.resample(path, count: Self.samples)
+        let userCentred = Self.centred(userSampled)
 
         let firsts = nearestKeys(to: path.first!, keys: keys)
-        let lasts = nearestKeys(to: path.last!, keys: keys)
+        let lasts = nearestKeys(to: path.last!, keys: keys, count: 5, within: 1.7)
+
+        // Which way the finger was moving as it lifted (over its last ~half key). An early
+        // lift short of the last key, or an overshoot past it, lies along this line; a key off
+        // to the side was never reached ("glide" ends heading up into e, so it isn't "glider").
+        var heading = SIMD2<Double>(0, 0)
+        if let back = path.dropLast().last(where: { Self.dist($0, path[path.count - 1]) > 0.5 }) {
+            heading = path[path.count - 1] - back
+            heading /= Self.dist(heading, .zero)
+        }
+
+        var contextBonus: [String: Double] = [:]
+        for (i, w) in expected.enumerated() where contextBonus[w.lowercased()] == nil {
+            contextBonus[w.lowercased()] = weights.context / Double(i + 1)
+        }
 
         var scored: [(word: String, cost: Double)] = []
         scored.reserveCapacity(256)
@@ -48,13 +86,23 @@ struct SwipeDecoder {
             let lengthGap = abs(userLength - idealLength)
             guard lengthGap < max(2.8, idealLength * 0.75) else { return }
 
-            guard let align = alignmentCost(pts, path: path) else { return }
-            let loc = Self.meanDistance(userSampled, Self.resample(pts, count: Self.samples))
+            let endDist = { (p: SIMD2<Double>) in self.liftOffDistance(p, key: pts[pts.count - 1], heading: heading) }
 
+            guard let align = alignmentCost(pts, path: path, lastDistance: endDist) else { return }
+            let ideal = Self.resample(pts, count: Self.samples)
+            let loc = Self.meanDistance(userSampled, ideal)
+            let shapeCost = weights.shape > 0 ? Self.meanDistance(userCentred, Self.centred(ideal)) : 0
+
+            let startMiss = max(0, Self.dist(path[0], pts[0]) - 0.35)
+            let endMiss = max(0, endDist(path[path.count - 1]) - 0.5)
             let cost = weights.location * loc
+                + weights.shape * shapeCost
+                + weights.start * startMiss * startMiss
+                + weights.end * endMiss * endMiss
                 + weights.alignment * align
                 + weights.lengthMismatch * lengthGap
                 - weights.frequency * Double(entry.score)
+                - (contextBonus.isEmpty ? 0 : contextBonus[entry.word.lowercased()] ?? 0)
             scored.append((entry.word, cost))
         }
 
@@ -68,23 +116,35 @@ struct SwipeDecoder {
         return out
     }
 
-    /// Up to 3 keys within reach of a point, closest first.
-    private func nearestKeys(to p: SIMD2<Double>, keys: [SIMD2<Double>]) -> [UInt8] {
+    /// Distance from a lift-off point to a word's last key, with the part along the finger's
+    /// heading discounted by `weights.endAlong`.
+    private func liftOffDistance(_ p: SIMD2<Double>, key: SIMD2<Double>, heading: SIMD2<Double>) -> Double {
+        let d = p - key
+        let along = (d * heading).sum()
+        let across = d.x * heading.y - d.y * heading.x
+        let a = along * weights.endAlong
+        return (a * a + across * across).squareRoot()
+    }
+
+    /// Up to `count` keys within reach of a point, closest first.
+    private func nearestKeys(to p: SIMD2<Double>, keys: [SIMD2<Double>], count: Int = 3,
+                             within: Double = 1.25) -> [UInt8] {
         let ranked = keys.indices.map { (UInt8($0), Self.dist(p, keys[$0])) }.sorted { $0.1 < $1.1 }
-        let near = ranked.prefix(3).filter { $0.1 < 1.25 }
+        let near = ranked.prefix(count).filter { $0.1 < within }
         return (near.isEmpty ? Array(ranked.prefix(1)) : near).map(\.0)
     }
 
     /// Each letter's key must be passed close to, in order. Solved as a monotonic
     /// alignment (dynamic programming) between the word's keys and the path points.
     /// Returns nil if any letter's key is never approached.
-    private func alignmentCost(_ pts: [SIMD2<Double>], path: [SIMD2<Double>]) -> Double? {
+    private func alignmentCost(_ pts: [SIMD2<Double>], path: [SIMD2<Double>],
+                               lastDistance: (SIMD2<Double>) -> Double) -> Double? {
         let m = path.count, n = pts.count
         let miss = 50.0
         func cost(_ k: Int, _ j: Int) -> Double {
-            let d = Self.dist(path[j], pts[k])
-            if d > 1.2 { return miss }
-            let slack = max(0, d - 0.4)
+            let d = k == n - 1 ? lastDistance(path[j]) : Self.dist(path[j], pts[k])
+            if d > weights.reach { return miss }
+            let slack = max(0, d - weights.slack)
             return slack * slack
         }
         // First letter is anchored at the path start, last letter at the path end.
@@ -116,6 +176,11 @@ struct SwipeDecoder {
 
     private static func length(_ p: [SIMD2<Double>]) -> Double {
         zip(p, p.dropFirst()).reduce(0) { $0 + dist($1.0, $1.1) }
+    }
+
+    private static func centred(_ p: [SIMD2<Double>]) -> [SIMD2<Double>] {
+        let c = p.reduce(SIMD2<Double>(0, 0), +) / Double(p.count)
+        return p.map { $0 - c }
     }
 
     private static func meanDistance(_ a: [SIMD2<Double>], _ b: [SIMD2<Double>]) -> Double {
