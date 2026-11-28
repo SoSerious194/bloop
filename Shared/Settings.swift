@@ -80,6 +80,7 @@ enum BloopSettings {
         // Preferences
         static let numberRow = "numberRow"
         static let emojiKey = "showEmojiKey"
+        static let splitKeyboard = "splitKeyboard"
         static let popups = "keyPopups"
         static let longPressSymbols = "longPressSymbols"
         static let height = "keyboardHeight"
@@ -145,6 +146,8 @@ enum BloopSettings {
     /// Gboard's "Key borders": off draws flat keys with no background.
     static var keyBorders: Bool { get { bool(Key.keyBorders, true) } set { defaults.set(newValue, forKey: Key.keyBorders) } }
     static var showEmojiKey: Bool { get { bool(Key.emojiKey, true) } set { defaults.set(newValue, forKey: Key.emojiKey) } }
+    /// Split letters into two halves on wide keyboards (iPad, iPhone Duo unfolded).
+    static var splitKeyboard: Bool { get { bool(Key.splitKeyboard, false) } set { defaults.set(newValue, forKey: Key.splitKeyboard) } }
     static var keyPopups: Bool { get { bool(Key.popups, true) } set { defaults.set(newValue, forKey: Key.popups) } }
     static var longPressSymbols: Bool { get { bool(Key.longPressSymbols, true) } set { defaults.set(newValue, forKey: Key.longPressSymbols) } }
     static var keyboardHeight: KeyboardHeight {

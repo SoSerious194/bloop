@@ -124,6 +124,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         keyboard.numberRow = BloopSettings.numberRow
         keyboard.longPressSymbols = BloopSettings.longPressSymbols
         keyboard.emojiKey = BloopSettings.showEmojiKey
+        keyboard.split = BloopSettings.splitKeyboard
         model.showSuggestionStrip = BloopSettings.showSuggestionStrip
         // Apple Intelligence features only where this iPhone supports them.
         model.aiSupport = AIService.support
@@ -202,6 +203,9 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
             advanceToNextInputMode()
         case .emoji:
             openEmoji()
+        case .split:
+            BloopSettings.splitKeyboard.toggle()
+            keyboard.split = BloopSettings.splitKeyboard
         }
     }
 

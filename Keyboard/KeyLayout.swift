@@ -11,6 +11,8 @@ enum KeyAction: Equatable {
     case page(KeyPage)
     case globe
     case emoji
+    /// Splits / joins the letters on wide keyboards.
+    case split
     case space
     case ret
 }
@@ -53,6 +55,9 @@ enum KeyLayout {
         var longPressSymbols = true
         /// Gboard-style emoji key next to the comma.
         var emojiKey = true
+        /// Wide keyboards (iPad, iPhone Duo unfolded) get a key that splits the letters.
+        var splitKey = false
+        var split = false
     }
 
     static func rows(page: KeyPage, shift: ShiftState, options o: Options) -> [[KeySpec]] {
@@ -85,9 +90,12 @@ enum KeyLayout {
         case .numbers, .symbols: bottom.append(KeySpec(action: .page(.letters), label: "ABC", width: 1.4))
         }
         if o.emojiKey { bottom.append(KeySpec(action: .emoji, symbol: "face.smiling")) }
+        if o.splitKey {
+            bottom.append(KeySpec(action: .split, symbol: o.split ? "rectangle.split.2x1.fill" : "rectangle.split.2x1"))
+        }
         bottom.append(KeySpec(action: .char(","), label: ",", alternates: [";", ":", "…"]))
         if needsGlobe { bottom.append(KeySpec(action: .globe, symbol: "globe", width: 1.1)) }
-        let fixed: CGFloat = 1.4 + 1 + 1 + 1.7 + (needsGlobe ? 1.1 : 0) + (o.emojiKey ? 1 : 0)
+        let fixed: CGFloat = 1.4 + 1 + 1 + 1.7 + (needsGlobe ? 1.1 : 0) + (o.emojiKey ? 1 : 0) + (o.splitKey ? 1 : 0)
         bottom.append(KeySpec(action: .space, label: "", width: 10 - fixed))
         bottom.append(KeySpec(action: .char("."), label: ".", alternates: ["?", "!", "'", "\"", "-", "…"]))
         if let returnLabel {

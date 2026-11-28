@@ -197,6 +197,7 @@ struct ContentView: View {
                 }
             }
             .navigationTitle("Bloop")
+            .readableWidth()
         }
     }
 
@@ -320,6 +321,7 @@ struct AskTestView: View {
             if !answer.isEmpty { Text(answer) }
         }
         .navigationTitle("Test Apple Intelligence")
+        .readableWidth()
     }
 }
 
@@ -425,3 +427,20 @@ struct TranslateSection: View {
     }
 }
 
+/// Keeps forms at a comfortable reading width on wide screens (iPad, iPhone Duo unfolded),
+/// centering them instead of stretching every row edge to edge. Follows the window's own
+/// width, so it adapts as the window resizes or the phone folds.
+private struct ReadableWidth: ViewModifier {
+    var maxWidth: CGFloat = 700
+    @State private var width: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            .contentMargins(.horizontal, width > maxWidth + 60 ? (width - maxWidth) / 2 : 20, for: .scrollContent)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+    }
+}
+
+extension View {
+    func readableWidth() -> some View { modifier(ReadableWidth()) }
+}

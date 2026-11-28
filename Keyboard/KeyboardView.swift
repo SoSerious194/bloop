@@ -41,6 +41,11 @@ final class KeyboardView: UIView {
     var numberRow = false { didSet { if numberRow != oldValue { rebuild() } } }
     var longPressSymbols = true { didSet { if longPressSymbols != oldValue { rebuild() } } }
     var emojiKey = true { didSet { if emojiKey != oldValue { rebuild() } } }
+    /// Letters split into left and right halves (only applies when `isWide`).
+    var split = false { didSet { if split != oldValue { rebuild() } } }
+    /// The keyboard is wide enough for two-handed split typing: iPad, or iPhone Duo unfolded.
+    /// Decided from this view's own size, so it follows folding, rotation and Stage Manager.
+    private(set) var isWide = false
 
     // MARK: Layout constants
     /// Nominal row height; the actual height is spread evenly over the current page's rows.
@@ -112,7 +117,8 @@ final class KeyboardView: UIView {
         rows.flatMap { $0 }.forEach { $0.cap.removeFromSuperview() }
         let specs = KeyLayout.rows(page: page, shift: shift, options: .init(
             needsGlobe: needsGlobe, returnLabel: returnLabel,
-            numberRow: numberRow, longPressSymbols: longPressSymbols, emojiKey: emojiKey))
+            numberRow: numberRow, longPressSymbols: longPressSymbols, emojiKey: emojiKey,
+            splitKey: isWide, split: split))
         rows = specs.map { $0.map(Node.init) }
         for node in rows.flatMap({ $0 }) {
             node.cap.isUserInteractionEnabled = false
@@ -134,30 +140,53 @@ final class KeyboardView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        // Wide = room for two thumbs (iPad, iPhone Duo inner screen); iPhone landscape is
+        // excluded by its compact height.
+        // Regular iPhones never reach this width (portrait is too narrow, landscape is compact).
+        let wide = bounds.width >= 600 && traitCollection.verticalSizeClass != .compact
+        if wide != isWide {
+            isWide = wide
+            rebuild()   // adds or removes the split key
+        }
         let unitW = (bounds.width - sideInset * 2) / 10
         letterKeyWidth = unitW - hGap
+        // Split: letter rows use phone-sized keys at both edges, with a gap in the middle.
+        let splitting = isWide && split
+        let contentW = bounds.width - sideInset * 2
+        let splitUnit = splitting ? min(unitW, 58, (contentW - 80) / 10) : unitW
+        let splitGap = splitting ? contentW - splitUnit * 10 : 0
+        if splitting { letterKeyWidth = splitUnit - hGap }
         let rowHeight = max(28, (bounds.height - 6) / CGFloat(max(rows.count, 1)))
         layoutRowHeight = rowHeight
         let vGap = min(self.vGap, rowHeight * 0.2)
         for (r, row) in rows.enumerated() {
             let y = CGFloat(r) * rowHeight + 4
             let total = row.reduce(0) { $0 + $1.spec.width }
+            // The bottom row (space bar) stays whole; letter rows split down the middle.
+            let isSplitRow = splitting && r < rows.count - 1
+            let unit = isSplitRow ? splitUnit : unitW
             // Rows narrower than 10 units (the "asdf" row) are centered.
-            var x = sideInset + (10 - total) * unitW / 2
-            for (i, node) in row.enumerated() {
-                let w = node.spec.width * unitW
+            var u = (10 - total) / 2
+            var slots: [(minX: CGFloat, maxX: CGFloat)] = []
+            for node in row {
+                let w = node.spec.width * unit
+                var x = sideInset + u * unit
+                if isSplitRow, u >= 4.99 { x += splitGap }   // right half
+                slots.append((x, x + w))
                 node.frame = CGRect(x: x + hGap / 2, y: y + vGap / 2, width: w - hGap, height: rowHeight - vGap)
-                // Hit areas stretch to fill gaps and the row's edges.
-                let left = i == 0 ? 0 : x
-                let right = i == row.count - 1 ? bounds.width : x + w
-                node.hitFrame = CGRect(x: left, y: r == 0 ? -20 : y, width: right - left,
-                                       height: rowHeight + (r == 0 ? 20 : 0) + (r == rows.count - 1 ? 20 : 0))
                 node.cap.frame = node.frame
                 if case .char(let c) = node.spec.action, page == .letters,
                    let a = c.lowercased().unicodeScalars.first?.value, a >= 97, a <= 122 {
                     letterCenters[Int(a - 97)] = CGPoint(x: node.frame.midX, y: node.frame.midY)
                 }
-                x += w
+                u += node.spec.width
+            }
+            // Hit areas fill the gaps between keys (and the split gap, half each side) and the row's edges.
+            for (i, node) in row.enumerated() {
+                let left = i == 0 ? 0 : (slots[i - 1].maxX + slots[i].minX) / 2
+                let right = i == row.count - 1 ? bounds.width : (slots[i].maxX + slots[i + 1].minX) / 2
+                node.hitFrame = CGRect(x: left, y: r == 0 ? -20 : y, width: right - left,
+                                       height: rowHeight + (r == 0 ? 20 : 0) + (r == rows.count - 1 ? 20 : 0))
             }
         }
     }
@@ -231,7 +260,7 @@ final class KeyboardView: UIView {
             Haptics.shared.modifier(at: p)
             delegate?.keyboardView(self, didTrigger: node.spec.action)
             info.consumed = true
-        case .space, .ret, .globe, .emoji:
+        case .space, .ret, .globe, .emoji, .split:
             Haptics.shared.modifier(at: p)
         }
     }
@@ -551,24 +580,38 @@ final class KeyPopupView: UIView {
         clearAlternates()
         label.isHidden = false
         label.text = text
-        let w = key.width + 18, h = key.height * 1.05
-        frame = CGRect(x: key.midX - w / 2, y: key.minY - h - 4, width: w, height: h)
+        let w = key.width + 18
+        let (y, h) = Self.placement(above: key, in: parent)
+        frame = CGRect(x: key.midX - w / 2, y: y, width: w, height: h)
         frame.origin.x = min(max(frame.minX, 2), parent.bounds.width - w - 2)
         label.frame = bounds
         isHidden = false
         superview?.bringSubviewToFront(self)
     }
 
+    /// Where a popup above `key` goes. iOS clips anything a keyboard draws above its own
+    /// view, so on the top row the popup gets shorter and, if needed, overlaps the key a
+    /// little instead of being cut off.
+    private static func placement(above key: CGRect, in parent: UIView) -> (y: CGFloat, height: CGFloat) {
+        let ideal = key.height * 1.05
+        // Top of the keyboard's own area, in the key view's coordinates.
+        let top = (parent.superview.map { parent.convert($0.bounds.origin, from: $0).y } ?? 0) + 2
+        let room = key.minY - 4 - top
+        let h = room >= ideal ? ideal : max(room, min(ideal, 38))
+        return (max(key.minY - h - 4, top), h)
+    }
+
     func showAlternates(_ alts: [String], over key: CGRect, in parent: UIView) {
         clearAlternates()
         alternates = alts
         label.isHidden = true
-        let cell = max(key.width, 30), h = key.height * 1.05
+        let cell = max(key.width, 30)
+        let (y, h) = Self.placement(above: key, in: parent)
         let w = cell * CGFloat(alts.count)
         var x = key.midX - cell / 2
         if x + w > parent.bounds.width - 2 { x = key.maxX - w + (cell - key.width) / 2 }
         x = min(max(x, 2), parent.bounds.width - w - 2)
-        frame = CGRect(x: x, y: key.minY - h - 4, width: w, height: h)
+        frame = CGRect(x: x, y: y, width: w, height: h)
         for (i, a) in alts.enumerated() {
             let l = UILabel(frame: CGRect(x: CGFloat(i) * cell, y: 0, width: cell, height: h))
             l.text = a
