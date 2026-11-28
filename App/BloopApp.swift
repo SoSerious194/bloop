@@ -235,6 +235,7 @@ struct ContentView: View {
         }
         // Minimal black and white: controls follow the text colour instead of blue/green.
         .tint(.primary)
+        .toggleStyle(MonoToggleStyle())
     }
 
     // MARK: Home pieces
@@ -364,11 +365,13 @@ struct ContentView: View {
 
     private func step(_ n: Int, _ text: LocalizedStringKey) -> some View {
         HStack(alignment: .top, spacing: 10) {
+            // Number in the background colour on a text-coloured circle, so it reads in both
+            // light and dark mode.
             Text("\(n)")
                 .font(.caption.bold())
-                .foregroundStyle(.white)
+                .foregroundStyle(Color(uiColor: .systemBackground))
                 .frame(width: 22, height: 22)
-                .background(Circle().fill(.tint))
+                .background(Circle().fill(Color.primary))
             Text(text).font(.subheadline)
         }
     }
@@ -596,6 +599,34 @@ struct SettingsRow: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
+        }
+    }
+}
+
+/// A black-and-white switch. The system switch always draws a white knob, which vanishes on
+/// a white track in dark mode; this one draws the knob in the background colour when on
+/// (white on black in light mode, black on white in dark mode).
+struct MonoToggleStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack {
+            configuration.label
+            Spacer(minLength: 12)
+            ZStack(alignment: configuration.isOn ? .trailing : .leading) {
+                Capsule()
+                    .fill(configuration.isOn ? Color.primary : Color(uiColor: .systemFill))
+                Circle()
+                    .fill(configuration.isOn ? Color(uiColor: .systemBackground) : Color.white)
+                    .shadow(color: .black.opacity(0.15), radius: 2, y: 1)
+                    .padding(3)
+            }
+            .frame(width: 56, height: 32)
+            .animation(.snappy(duration: 0.2), value: configuration.isOn)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { configuration.isOn.toggle() }
+        // VoiceOver and other assistive tech still see a regular switch.
+        .accessibilityRepresentation {
+            Toggle(isOn: configuration.$isOn) { configuration.label }
         }
     }
 }

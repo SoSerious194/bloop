@@ -67,8 +67,21 @@ struct BloopSettingsSections: View {
         Section {
             SettingToggle("Show suggestion strip", key: K.suggestionStrip, default: true, onChange: onChange)
             SettingToggle("Next-word suggestions", key: K.nextWord, default: true, onChange: onChange)
-            Picker("Suggestions from", selection: $suggestionEngine) {
-                ForEach(engines) { Text($0.menuLabel).tag($0.rawValue) }
+            // The row shows the short name so it stays on one line; the menu shows the full
+            // choices, with "(Recommended)" on Bloop.
+            LabeledContent("Engine") {
+                Menu {
+                    Picker("Engine", selection: $suggestionEngine) {
+                        ForEach(engines) { Text($0.menuLabel).tag($0.rawValue) }
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Text((SuggestionSource(rawValue: suggestionEngine) ?? .bloop).label)
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.footnote.weight(.semibold))
+                    }
+                    .foregroundStyle(.secondary)
+                }
             }
             .onChange(of: suggestionEngine) { _, _ in onChange() }
             SettingToggle("Emoji suggestions", subtitle: "Shows an emoji for words like “laugh” or “pizza”",
