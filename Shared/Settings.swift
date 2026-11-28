@@ -84,6 +84,7 @@ enum BloopSettings {
         static let height = "keyboardHeight"
         static let theme = "themeID"
         static let keyBorders = "keyBorders"
+        static let seamless = "seamlessBackground"
         static let accent = "accentHex"
         static let haptics = "hapticStrength"
         // AI & search
@@ -136,6 +137,9 @@ enum BloopSettings {
         get { defaults.string(forKey: Key.accent) ?? "" }
         set { defaults.set(newValue, forKey: Key.accent) }
     }
+    /// On: the keyboard sits on iOS's own panel (no visible strip). Off: themes paint their
+    /// own background colour, and iOS's panel shows as a strip above it.
+    static var seamlessBackground: Bool { get { bool(Key.seamless, true) } set { defaults.set(newValue, forKey: Key.seamless) } }
     /// Gboard's "Key borders": off draws flat keys with no background.
     static var keyBorders: Bool { get { bool(Key.keyBorders, true) } set { defaults.set(newValue, forKey: Key.keyBorders) } }
     static var showEmojiKey: Bool { get { bool(Key.emojiKey, true) } set { defaults.set(newValue, forKey: Key.emojiKey) } }

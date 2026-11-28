@@ -18,6 +18,9 @@ struct BloopSettingsSections: View {
                 .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 8, trailing: 0))
             AccentPicker(allowsCustom: allowsCustomColor, onChange: onChange)
                 .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 10, trailing: 0))
+            SettingToggle("Seamless background",
+                          subtitle: "Sit on iOS's keyboard panel. Off shows each theme's colour behind the keys, with iOS's strip above it",
+                          key: K.seamless, default: true, onChange: onChange)
             SettingToggle("Key borders", key: K.keyBorders, default: true, onChange: onChange)
         } header: {
             Text("Theme")
@@ -99,13 +102,14 @@ private struct ThemeGallery: View {
     let onChange: () -> Void
     @AppStorage(TactileKeys.theme, store: BloopSettings.defaults) private var themeID = KeyboardTheme.systemID
     @AppStorage(TactileKeys.keyBorders, store: BloopSettings.defaults) private var keyBorders = true
+    @AppStorage(TactileKeys.seamless, store: BloopSettings.defaults) private var seamless = true
 
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 12) {
                     ForEach(KeyboardTheme.gallery) { theme in
-                        ThemeTile(theme: theme, selected: theme.id == themeID, keyBorders: keyBorders)
+                        ThemeTile(theme: theme, selected: theme.id == themeID, keyBorders: keyBorders, seamless: seamless)
                             .id(theme.id)
                             .onTapGesture {
                                 guard themeID != theme.id else { return }

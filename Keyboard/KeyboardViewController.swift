@@ -507,8 +507,9 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
 
     private func refreshAppearance() {
         let dark = proxy.keyboardAppearance == .dark || traitCollection.userInterfaceStyle == .dark
+        let seamless = BloopSettings.seamlessBackground
         let theme = KeyboardTheme.resolve(BloopSettings.themeID, systemDark: dark,
-                                          accentHex: BloopSettings.accentHex)
+                                          accentHex: BloopSettings.accentHex, seamless: seamless)
         if keyboard.theme.id != theme.id || model.theme.id != theme.id {
             keyboard.theme = theme
             model.theme = theme
@@ -518,7 +519,11 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
                                       : theme.backgroundColors + theme.backgroundColors).map(\.cgColor)
             CATransaction.commit()
         }
-        view.backgroundColor = theme.background
+        // iOS 26 draws its own keyboard panel around third-party keyboards (including a strip
+        // above them we can't paint). Seamless: sit directly on that panel like Apple's keyboard.
+        // Off: paint the theme's background (iOS's strip then shows above it).
+        backgroundLayer.isHidden = seamless
+        view.backgroundColor = .clear
         keyboard.keyBorders = BloopSettings.keyBorders
         keyboard.needsGlobe = needsInputModeSwitchKey
         if let kind = model.kind, isComposing {

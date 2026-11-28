@@ -20,6 +20,38 @@ struct KeyboardTheme: Identifiable {
     let isDark: Bool
 
     var background: UIColor { backgroundColors.first ?? .black }
+    /// The theme as it looks with its own background painted (Seamless background off):
+    /// the original key colours, tuned for that background.
+    var classic: KeyboardTheme {
+        switch id {
+        case "obsidian":
+            return KeyboardTheme(id: "obsidian~bg", name: name, backgroundColors: backgroundColors,
+                                 key: UIColor(hex: 0x232327), keyPressed: UIColor(hex: 0x3A3A40),
+                                 special: UIColor(hex: 0x17171A), specialPressed: UIColor(hex: 0x2E2E33),
+                                 text: UIColor(hex: 0xEDEDF0), secondaryText: secondaryText, shadow: shadow,
+                                 accent: accent, trail: trail, popup: UIColor(hex: 0x2A2A2F), isDark: true)
+        case "black":
+            return KeyboardTheme(id: "black~bg", name: name, backgroundColors: backgroundColors,
+                                 key: UIColor(hex: 0x1C1C1E), keyPressed: UIColor(hex: 0x3A3A3C),
+                                 special: UIColor(hex: 0x111113), specialPressed: UIColor(hex: 0x2C2C2E),
+                                 text: text, secondaryText: secondaryText, shadow: shadow,
+                                 accent: accent, trail: trail, popup: popup, isDark: true)
+        case "bloop", "ocean", "midnight", "sunset", "forest":
+            return KeyboardTheme(id: "\(id)~bg", name: name, backgroundColors: backgroundColors,
+                                 key: UIColor(white: 1, alpha: 0.2), keyPressed: UIColor(white: 1, alpha: 0.36),
+                                 special: UIColor(white: 1, alpha: 0.1), specialPressed: UIColor(white: 1, alpha: 0.28),
+                                 text: text, secondaryText: secondaryText, shadow: shadow,
+                                 accent: accent, trail: trail, popup: popup, isDark: true)
+        default:
+            return KeyboardTheme(id: "\(id)~bg", name: name, backgroundColors: backgroundColors,
+                                 key: key, keyPressed: keyPressed, special: special, specialPressed: specialPressed,
+                                 text: text, secondaryText: secondaryText, shadow: shadow,
+                                 accent: accent, trail: trail, popup: popup, isDark: isDark)
+        }
+    }
+
+    /// Approximation of iOS's keyboard panel, for previews (the real one is drawn by iOS).
+    var panelPreview: UIColor { isDark ? UIColor(hex: 0x2C2C2E) : UIColor(hex: 0xD1D4DA) }
 }
 
 // MARK: - Catalog
@@ -28,9 +60,10 @@ extension KeyboardTheme {
     /// "Auto" follows the app's light/dark appearance.
     static let systemID = "system"
 
-    static func resolve(_ id: String, systemDark: Bool, accentHex: String = "") -> KeyboardTheme {
-        let base = id == systemID ? (systemDark ? dark : light)
+    static func resolve(_ id: String, systemDark: Bool, accentHex: String = "", seamless: Bool = true) -> KeyboardTheme {
+        var base = id == systemID ? (systemDark ? dark : light)
             : all.first { $0.id == id } ?? (systemDark ? dark : light)
+        if !seamless { base = base.classic }
         guard let hex = UInt32(accentHex, radix: 16) else { return base }
         return base.withAccent(UIColor(hex: hex), tag: accentHex)
     }
@@ -87,20 +120,22 @@ extension KeyboardTheme {
         accent: light.accent, trail: light.trail, popup: light.popup, isDark: false)
 
     /// Between Dark and Black: deep charcoal with dim, low-contrast keys.
+    /// Deeper, low-contrast keys.
     static let obsidian = KeyboardTheme(
         id: "obsidian", name: "Obsidian",
         backgroundColors: [UIColor(hex: 0x0E0E10)],
-        key: UIColor(hex: 0x232327), keyPressed: UIColor(hex: 0x3A3A40),
-        special: UIColor(hex: 0x17171A), specialPressed: UIColor(hex: 0x2E2E33),
-        text: UIColor(hex: 0xEDEDF0), secondaryText: UIColor(white: 0.55, alpha: 1),
+        key: UIColor(hex: 0x34343A), keyPressed: UIColor(hex: 0x4A4A51),
+        special: UIColor(hex: 0x222226), specialPressed: UIColor(hex: 0x34343A),
+        text: UIColor(hex: 0xE6E6EA), secondaryText: UIColor(white: 0.55, alpha: 1),
         shadow: .black, accent: UIColor(hex: 0x6E86FF),
-        trail: UIColor(hex: 0x6E86FF, alpha: 0.85), popup: UIColor(hex: 0x2A2A2F), isDark: true)
+        trail: UIColor(hex: 0x6E86FF, alpha: 0.85), popup: UIColor(hex: 0x3A3A40), isDark: true)
 
+    /// Near-black keys on the panel.
     static let black = KeyboardTheme(
         id: "black", name: "Black",
         backgroundColors: [.black],
-        key: UIColor(hex: 0x1C1C1E), keyPressed: UIColor(hex: 0x3A3A3C),
-        special: UIColor(hex: 0x111113), specialPressed: UIColor(hex: 0x2C2C2E),
+        key: UIColor(hex: 0x111113), keyPressed: UIColor(hex: 0x2A2A2D),
+        special: UIColor(hex: 0x0A0A0B), specialPressed: UIColor(hex: 0x1E1E21),
         text: .white, secondaryText: UIColor(white: 0.6, alpha: 1),
         shadow: .black, accent: UIColor(hex: 0x4F8BFF),
         trail: UIColor(hex: 0x4F8BFF, alpha: 0.85), popup: UIColor(hex: 0x2C2C2E), isDark: true)
@@ -131,8 +166,9 @@ extension KeyboardTheme {
         KeyboardTheme(
             id: id, name: name,
             backgroundColors: bg.map { UIColor(hex: $0) },
-            key: UIColor(white: 1, alpha: 0.2), keyPressed: UIColor(white: 1, alpha: 0.36),
-            special: UIColor(white: 1, alpha: 0.1), specialPressed: UIColor(white: 1, alpha: 0.28),
+            // Keys carry the theme's colours (the panel behind them belongs to iOS).
+            key: UIColor(hex: bg[0], alpha: 0.62), keyPressed: UIColor(hex: bg[bg.count - 1], alpha: 0.8),
+            special: UIColor(hex: bg[bg.count - 1], alpha: 0.42), specialPressed: UIColor(hex: bg[0], alpha: 0.7),
             text: .white, secondaryText: UIColor(white: 1, alpha: 0.72),
             shadow: UIColor(white: 0, alpha: 0.25), accent: UIColor(hex: accent),
             trail: UIColor(hex: accent, alpha: 0.85), popup: UIColor(hex: popup), isDark: true)
@@ -181,23 +217,31 @@ struct ThemeTile: View {
     let theme: KeyboardTheme
     let selected: Bool
     var keyBorders = true
+    /// Previews iOS's panel behind the keys (Seamless background) or the theme's own background.
+    var seamless = true
+
+    private var shown: KeyboardTheme { seamless ? theme : theme.classic }
 
     var body: some View {
         VStack(spacing: 6) {
             ZStack {
-                theme.gradient
+                if seamless {
+                    Color(theme.id == KeyboardTheme.systemID ? UIColor(hex: 0xA9ACB2) : theme.panelPreview)
+                } else {
+                    theme.gradient
+                }
                 VStack(spacing: 4) {
                     row(10, inset: 0)
                     row(9, inset: 5)
                     HStack(spacing: 3) {
-                        key(theme.special).frame(width: 12)
+                        key(shown.special).frame(width: 12)
                         row(7, inset: 0)
-                        key(theme.special).frame(width: 12)
+                        key(shown.special).frame(width: 12)
                     }
                     HStack(spacing: 3) {
-                        key(theme.special).frame(width: 18)
-                        key(theme.key)
-                        key(theme.accent).frame(width: 18)
+                        key(shown.special).frame(width: 18)
+                        key(shown.key)
+                        key(shown.accent).frame(width: 18)
                     }
                 }
                 .padding(7)
@@ -229,7 +273,7 @@ struct ThemeTile: View {
 
     private func row(_ n: Int, inset: CGFloat) -> some View {
         HStack(spacing: 3) {
-            ForEach(0..<n, id: \.self) { _ in key(theme.key) }
+            ForEach(0..<n, id: \.self) { _ in key(shown.key) }
         }
         .padding(.horizontal, inset)
     }
@@ -237,7 +281,7 @@ struct ThemeTile: View {
     private func key(_ color: UIColor) -> some View {
         RoundedRectangle(cornerRadius: 2)
             .fill(keyBorders ? Color(color) : Color.clear)
-            .overlay(keyBorders ? nil : Circle().fill(Color(theme.text).opacity(0.7)).frame(width: 2.5, height: 2.5))
+            .overlay(keyBorders ? nil : Circle().fill(Color(shown.text).opacity(0.7)).frame(width: 2.5, height: 2.5))
             .frame(height: 11)
     }
 }
