@@ -43,41 +43,93 @@ struct TopBarView: View {
         .background(Color.clear)
     }
 
+    /// Suggestions (or the Paste chip) are showing → the toolbar shrinks to the edges.
+    private var showsSuggestions: Bool {
+        model.clipboardFresh || (model.showSuggestionStrip && !model.suggestions.isEmpty)
+    }
+
+    /// Idle: six tools spread across the whole row. Typing: three tools on each side,
+    /// suggestions in the middle. The same views animate between the two layouts.
     private var suggestionRow: some View {
-        HStack(spacing: 0) {
-            toolButton("sparkles", label: "Ask AI") { model.onOpen(.ask) }
-            if model.clipboardFresh {
-                pasteChip
+        let compact = showsSuggestions
+        return HStack(spacing: 0) {
+            toolbarIcon("sparkles", label: "Ask AI", compact: compact, highlighted: true) { model.onOpen(.ask) }
+            toolbarIcon("magnifyingglass", label: "Search the web", compact: compact) { model.onOpen(.search) }
+            toolbarIcon("gearshape", label: "Keyboard settings", compact: compact) { model.onOpenSettings() }
+            if compact {
+                suggestionsContent
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .transition(.opacity)
             }
-            if (model.suggestions.isEmpty || !model.showSuggestionStrip) && !model.clipboardFresh {
-                Spacer()
-                Text("Ask AI  ·  Search the web")
-                    .font(.footnote)
-                    .foregroundStyle(model.theme.swiftUISecondary)
-                Spacer()
-            } else if !model.showSuggestionStrip || model.suggestions.isEmpty {
-                Spacer()
-            } else {
-                let shown = model.clipboardFresh ? Array(model.suggestions.prefix(2)) : model.suggestions
+            toolbarIcon("translate", label: "Translate", compact: compact) { model.onOpenTranslate() }
+            toolbarIcon("doc.on.clipboard", label: "Clipboard", compact: compact) { model.onOpenClipboard() }
+            gifButton(compact: compact)
+        }
+        .padding(.horizontal, 4)
+        .animation(.snappy(duration: 0.28), value: compact)
+        .overlay {
+            if model.mode == .typing, let msg = model.flashMessage {
+                Text(msg)
+                    .font(.footnote.weight(.semibold))
+                    .padding(.horizontal, 12).padding(.vertical, 6)
+                    .background(Capsule().fill(model.theme.swiftUIKey))
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.2), value: model.flashMessage)
+    }
+
+    @ViewBuilder private var suggestionsContent: some View {
+        HStack(spacing: 0) {
+            if model.clipboardFresh { pasteChip }
+            if model.showSuggestionStrip {
+                let shown = model.clipboardFresh ? Array(model.suggestions.prefix(1)) : model.suggestions
                 ForEach(Array(shown.enumerated()), id: \.element.id) { i, s in
-                    if i > 0 { divider }
+                    if i > 0 || model.clipboardFresh { divider }
                     Button { model.onSuggestion(s) } label: {
                         Text(s.isLiteral ? "“\(s.text)”" : s.text)
-                            .font(.system(size: 17, weight: s.isPrimary ? .semibold : .regular))
+                            .font(.system(size: 16, weight: s.isPrimary ? .semibold : .regular))
                             .lineLimit(1)
-                            .minimumScaleFactor(0.7)
+                            .minimumScaleFactor(0.6)
+                            .padding(.horizontal, 2)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }
             }
-            toolButton("magnifyingglass", label: "Search", width: 34) { model.onOpen(.search) }
-            toolButton("translate", label: "Translate", width: 30, secondary: true) { model.onOpenTranslate() }
-            toolButton("doc.on.clipboard", label: "Clipboard", width: 30, secondary: true) { model.onOpenClipboard() }
-            toolButton("gearshape", label: "Keyboard settings", width: 30, secondary: true) { model.onOpenSettings() }
         }
-        .padding(.horizontal, 4)
+    }
+
+    private func toolbarIcon(_ symbol: String, label: String, compact: Bool, highlighted: Bool = false,
+                             action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: compact ? 15 : 19, weight: .semibold))
+                .foregroundStyle(highlighted ? model.theme.swiftUIAccent : model.theme.swiftUISecondary)
+                .frame(maxWidth: compact ? 31 : .infinity, maxHeight: .infinity)
+                .frame(width: compact ? 31 : nil)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+
+    /// A "GIF" badge, drawn like the other line icons.
+    private func gifButton(compact: Bool) -> some View {
+        Button { model.onOpenGIF() } label: {
+            Text("GIF")
+                .font(.system(size: compact ? 9 : 11, weight: .heavy, design: .rounded))
+                .foregroundStyle(model.theme.swiftUISecondary)
+                .padding(.horizontal, compact ? 3 : 4)
+                .padding(.vertical, compact ? 1.5 : 2)
+                .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(model.theme.swiftUISecondary, lineWidth: 1.6))
+                .frame(maxWidth: compact ? 31 : .infinity, maxHeight: .infinity)
+                .frame(width: compact ? 31 : nil)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("GIFs")
     }
 
     /// From / ⇄ / To, under the translate field.
@@ -222,19 +274,6 @@ struct TopBarView: View {
 
     private var divider: some View {
         Rectangle().fill(model.theme.swiftUISecondary.opacity(0.35)).frame(width: 1, height: 22)
-    }
-
-    private func toolButton(_ symbol: String, label: String, width: CGFloat = 42, secondary: Bool = false,
-                            action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: secondary ? 15 : 17, weight: .semibold))
-                .foregroundStyle(secondary ? model.theme.swiftUISecondary : model.theme.swiftUIAccent)
-                .frame(width: width, height: 40)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
     }
 
     private func fieldRow(_ kind: AssistantKind) -> some View {

@@ -44,6 +44,7 @@ struct ContentView: View {
     @AppStorage("braveSearchKey", store: BloopSettings.defaults) private var braveKey = ""
 
     @State private var tryText = ""
+    @FocusState private var tryFocused: Bool
     @State private var learnedCount = BloopSettings.learnedWords.count
     @Environment(\.openURL) private var openURL
 
@@ -54,6 +55,8 @@ struct ContentView: View {
                 Section("Try it") {
                     TextField("Tap here, then switch to Bloop with the globe key", text: $tryText, axis: .vertical)
                         .lineLimit(3...6)
+                        .focused($tryFocused)
+                        .task { focusForDemoIfRequested() }
                 }
                 BloopSettingsSections(onHapticChange: { HapticPreview.play($0) }, allowsCustomColor: true)
                 aiSection
@@ -74,6 +77,17 @@ struct ContentView: View {
             }
             .navigationTitle("Bloop")
         }
+    }
+
+    /// Debug aid: `-demoKeyboard [text]` focuses the Try-it field (optionally pre-filled)
+    /// so the keyboard shows up for screenshots.
+    private func focusForDemoIfRequested() {
+        #if DEBUG
+        let args = ProcessInfo.processInfo.arguments
+        guard let i = args.firstIndex(of: "-demoKeyboard") else { return }
+        if i + 1 < args.count, !args[i + 1].hasPrefix("-") { tryText = args[i + 1] }
+        tryFocused = true
+        #endif
     }
 
     private var setupSection: some View {

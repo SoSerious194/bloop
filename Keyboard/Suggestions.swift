@@ -36,6 +36,29 @@ final class SuggestionEngine {
         return r.location == NSNotFound
     }
 
+    /// Common words that start with `word`, most frequent first (the word itself excluded).
+    private func completions(for word: String, limit: Int = 3) -> [String] {
+        let ns = word as NSString
+        let raw = checker.completions(forPartialWordRange: NSRange(location: 0, length: ns.length),
+                                      in: word, language: language) ?? []
+        let lower = word.lowercased()
+        var seen = Set<String>()
+        // The spell checker's order is already frequency-based; keep only real, common-ish words.
+        return raw.filter { c in
+            let k = c.lowercased()
+            guard k != lower, !c.contains(" "), seen.insert(k).inserted else { return false }
+            return (Lexicon.shared.score(of: c) ?? -9) > -2
+        }
+        .prefix(limit)
+        .map { matchCase($0, like: word, isContraction: false) }
+    }
+
+    /// True when `word` is most likely the start of a longer common word ("hel" → hello/help).
+    private func looksUnfinished(_ word: String) -> Bool {
+        guard !isKnown(word), let best = completions(for: word, limit: 1).first else { return false }
+        return (Lexicon.shared.score(of: best) ?? -9) >= 4
+    }
+
     /// What space/punctuation should turn `word` into, or nil to leave it alone.
     func autocorrection(for word: String) -> String? {
         guard !word.isEmpty, word.count <= 30 else { return nil }
@@ -52,33 +75,40 @@ final class SuggestionEngine {
             return (g, s)
         }.sorted { $0.1 > $1.1 }
         guard let best = ranked.first, best.1 > -1 else { return nil }
+        // A half-typed common word isn't a typo: don't turn "hel" into "gel".
+        if looksUnfinished(word), !best.0.lowercased().hasPrefix(lower) { return nil }
         return matchCase(best.0, like: word, isContraction: false)
     }
 
     /// Up to three suggestions for the word being typed, primary in the middle.
     func suggestions(for word: String) -> [Suggestion] {
         guard !word.isEmpty else { return [] }
-        let correction = autocorrection(for: word)
-        let ns = word as NSString
-        let range = NSRange(location: 0, length: ns.length)
-        var completions = checker.completions(forPartialWordRange: range, in: word, language: language) ?? []
-        if completions.isEmpty || !isKnown(word) {
-            completions += checker.guesses(forWordRange: range, in: word, language: language) ?? []
-        }
-        var seen = Set<String>([word.lowercased()])
-        var pool: [String] = []
-        if let correction { seen.insert(correction.lowercased()) }
-        for c in completions where seen.insert(c.lowercased()).inserted {
-            pool.append(matchCase(c, like: word, isContraction: false))
-            if pool.count == 3 { break }
+        let known = isKnown(word)
+        let done = completions(for: word)
+
+        // Still typing a word: finish it (Gboard-style) — best completion in the middle.
+        if !known, looksUnfinished(word) {
+            return [Suggestion(text: word, isLiteral: true), Suggestion(text: done[0], isPrimary: true)]
+                + done.dropFirst().prefix(1).map { Suggestion(text: $0) }
         }
 
-        if let correction {
-            return [Suggestion(text: word, isLiteral: true),
-                    Suggestion(text: correction, isPrimary: true)]
-                + pool.prefix(1).map { Suggestion(text: $0) }
+        if let correction = autocorrection(for: word) {
+            let extra = done.first { $0.lowercased() != correction.lowercased() }
+            return [Suggestion(text: word, isLiteral: true), Suggestion(text: correction, isPrimary: true)]
+                + (extra.map { [Suggestion(text: $0)] } ?? [])
         }
-        let typed = Suggestion(text: word, isPrimary: true, isLiteral: false)
+
+        var pool = done
+        if pool.count < 2 {
+            let ns = word as NSString
+            let guesses = checker.guesses(forWordRange: NSRange(location: 0, length: ns.length), in: word, language: language) ?? []
+            for g in guesses where !g.contains(" ") && g.lowercased() != word.lowercased()
+                && !pool.contains(where: { $0.lowercased() == g.lowercased() }) {
+                pool.append(matchCase(g, like: word, isContraction: false))
+                if pool.count == 2 { break }
+            }
+        }
+        let typed = Suggestion(text: word, isPrimary: true, isLiteral: !known)
         let rest = pool.prefix(2).map { Suggestion(text: $0) }
         switch rest.count {
         case 0: return [typed]

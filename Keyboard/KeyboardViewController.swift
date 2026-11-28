@@ -438,6 +438,8 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
             if !word.isEmpty {
                 model.suggestions = engine.suggestions(for: word)
             } else if BloopSettings.nextWordSuggestions, !isComposing,
+                      // Nothing typed yet → show the toolbar, not guesses.
+                      !contextBefore.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                       contextBefore.last.map({ $0.isWhitespace }) ?? true {
                 let next = NextWordPredictor.shared.predictions(after: contextBefore)
                 let cased = next.map { shouldAutoCapitalize() ? $0.prefix(1).uppercased() + $0.dropFirst() : $0 }
@@ -561,6 +563,10 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         model.onInsertEmoji = { [weak self] in self?.insertEmoji($0) }
         model.onOpenClipboard = { [weak self] in self?.openClipboard() }
         model.onOpenTranslate = { [weak self] in self?.openTranslate() }
+        model.onOpenGIF = { [weak self] in
+            Haptics.shared.modifier()
+            self?.model.flash("GIF search is coming soon")
+        }
         model.onPickLanguage = { [weak self] source in
             guard let self else { return }
             Haptics.shared.modifier()

@@ -111,6 +111,7 @@ final class AssistantModel {
     var onSkinTone: (Int) -> Void = { _ in }
     var onOpenClipboard: () -> Void = {}
     var onOpenTranslate: () -> Void = {}
+    var onOpenGIF: () -> Void = {}
     var onPickLanguage: (_ source: Bool) -> Void = { _ in }
     var onSelectLanguage: (String) -> Void = { _ in }
     var onSwapLanguages: () -> Void = {}
