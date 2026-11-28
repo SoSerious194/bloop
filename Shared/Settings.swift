@@ -42,6 +42,32 @@ enum AIModelChoice: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+/// What each key press feels like (Strength sets how hard). See Shared/HapticFeel.swift.
+enum HapticStyle: String, CaseIterable, Identifiable, Sendable {
+    /// A short, sharp tick (Bloop's original feel).
+    case crisp
+    /// A gentle, cushioned tap.
+    case soft
+    /// A heavier, thocky press.
+    case deep
+    /// A sharp click with a quick light echo, like a key going down and up.
+    case clicky
+    /// A soft tap followed by a lighter "bloop".
+    case bubbly
+
+    var id: String { rawValue }
+    var label: String { rawValue.capitalized }
+    var detail: String {
+        switch self {
+        case .crisp: "A short, sharp tick"
+        case .soft: "A gentle, cushioned tap"
+        case .deep: "A heavier, thocky press"
+        case .clicky: "A click with a quick echo"
+        case .bubbly: "A soft tap followed by a light bloop"
+        }
+    }
+}
+
 /// What powers next-word suggestions. Your own typing is learned and used in every mode.
 enum SuggestionSource: String, CaseIterable, Identifiable, Sendable {
     /// Bloop's own engine: a built-in table of everyday phrases. The default.
@@ -61,6 +87,28 @@ enum SuggestionSource: String, CaseIterable, Identifiable, Sendable {
     }
     /// The label in the picker, which marks the recommended choice.
     var menuLabel: String { self == .bloop ? "Bloop (Recommended)" : label }
+}
+
+/// The gap between keys. Narrow gaps make wider keys; taps in a gap still go to the nearest key.
+enum KeySpacing: String, CaseIterable, Identifiable, Sendable {
+    case tight, standard, roomy
+
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .tight: "Tight"
+        case .standard: "Default"
+        case .roomy: "Roomy"
+        }
+    }
+    /// Horizontal gap in points. Default matches Gboard (about 37 pt keys on a 402 pt iPhone).
+    var gap: CGFloat {
+        switch self {
+        case .tight: 2
+        case .standard: 3.5
+        case .roomy: 6
+        }
+    }
 }
 
 enum KeyboardHeight: String, CaseIterable, Identifiable, Sendable {
@@ -87,6 +135,7 @@ enum BloopSettings {
         static let suggestionStrip = "showSuggestionStrip"
         static let nextWord = "nextWordSuggestions"
         static let suggestionEngine = "suggestionEngine"
+        static let keySpacing = "keySpacing"
         static let autocorrect = "autocorrect"
         static let autocap = "autoCapitalize"
         static let doubleSpace = "doubleSpacePeriod"
@@ -111,6 +160,7 @@ enum BloopSettings {
         static let seamless = "seamlessBackground"
         static let accent = "accentHex"
         static let haptics = "hapticStrength"
+        static let hapticStyle = "hapticStyle"
         // AI & search
         static let model = "aiModel"
         static let braveKey = "braveSearchKey"
@@ -177,9 +227,27 @@ enum BloopSettings {
         get { SuggestionSource(rawValue: defaults.string(forKey: Key.suggestionEngine) ?? "") ?? .bloop }
         set { defaults.set(newValue.rawValue, forKey: Key.suggestionEngine) }
     }
+    /// Posted (system-wide) when the app changes a keyboard setting, so an open keyboard can
+    /// refresh right away; the app and keyboard run in separate processes.
+    static let changedNotification = "com.tactilekb2q.Tactile.settingsChanged"
+
+    static func notifyChanged() {
+        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
+                                             CFNotificationName(changedNotification as CFString),
+                                             nil, nil, true)
+    }
+
+    static var keySpacing: KeySpacing {
+        get { KeySpacing(rawValue: defaults.string(forKey: Key.keySpacing) ?? "") ?? .standard }
+        set { defaults.set(newValue.rawValue, forKey: Key.keySpacing) }
+    }
     static var keyboardHeight: KeyboardHeight {
         get { KeyboardHeight(rawValue: defaults.string(forKey: Key.height) ?? "") ?? .normal }
         set { defaults.set(newValue.rawValue, forKey: Key.height) }
+    }
+    static var hapticStyle: HapticStyle {
+        get { HapticStyle(rawValue: defaults.string(forKey: Key.hapticStyle) ?? "") ?? .crisp }
+        set { defaults.set(newValue.rawValue, forKey: Key.hapticStyle) }
     }
     static var hapticStrength: HapticStrength {
         get { HapticStrength(rawValue: defaults.string(forKey: Key.haptics) ?? "") ?? .medium }

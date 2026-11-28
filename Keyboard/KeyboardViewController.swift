@@ -9,7 +9,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     private var panel: UIHostingController<AssistantPanelView>!
     private var heightConstraint: NSLayoutConstraint!
     private var topBarHeight: NSLayoutConstraint!
-    private let engine = SuggestionEngine()
+    private let suggester = SuggestionWorker()
     /// Theme background (solid or gradient) behind the top bar, keys and panels.
     private let backgroundLayer = CAGradientLayer()
 
@@ -46,7 +46,9 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        observeSettingsChanges()
         DispatchQueue.global(qos: .userInitiated).async { Lexicon.shared.loadIfNeeded() }
+        suggester.warmUp()
 
         backgroundLayer.startPoint = CGPoint(x: 0, y: 0)
         backgroundLayer.endPoint = CGPoint(x: 1, y: 1)
@@ -90,6 +92,26 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         wireModel()
     }
 
+    /// Picks up changes made in the Bloop app (e.g. on its Appearance page) while this keyboard
+    /// is open, so the new theme, spacing or borders show without reopening the keyboard.
+    private func observeSettingsChanges() {
+        let observer = Unmanaged.passUnretained(self).toOpaque()
+        CFNotificationCenterAddObserver(
+            CFNotificationCenterGetDarwinNotifyCenter(), observer,
+            { _, observer, _, _, _ in
+                guard let observer else { return }
+                let vc = Unmanaged<KeyboardViewController>.fromOpaque(observer).takeUnretainedValue()
+                // A short wait lets the app's write reach this process before re-reading.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { vc.model.onSettingsChanged() }
+            },
+            BloopSettings.changedNotification as CFString, nil, .deliverImmediately)
+    }
+
+    deinit {
+        CFNotificationCenterRemoveEveryObserver(CFNotificationCenterGetDarwinNotifyCenter(),
+                                                Unmanaged.passUnretained(self).toOpaque())
+    }
+
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         applySettings()
@@ -98,6 +120,18 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         refreshAppearance()
         refreshAfterEdit()
         updateLayout()
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        // iOS's system-gesture recognizers on the keyboard's window hold touches back while they
+        // check for a system swipe (about 80 ms near the screen edges), so edge keys could land
+        // late and out of order. They can still cancel a touch for a real system swipe.
+        // (Same fix as the open-source OpenWhispr and Hex keyboards.)
+        for recognizer in view.window?.gestureRecognizers ?? [] {
+            recognizer.delaysTouchesBegan = false
+            recognizer.delaysTouchesEnded = false
+        }
     }
 
     override func viewDidLayoutSubviews() {
@@ -125,6 +159,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         keyboard.longPressSymbols = BloopSettings.longPressSymbols
         keyboard.emojiKey = BloopSettings.showEmojiKey
         keyboard.split = BloopSettings.splitKeyboard
+        keyboard.hGap = BloopSettings.keySpacing.gap
         model.showSuggestionStrip = BloopSettings.showSuggestionStrip
         // Apple Intelligence features only where this iPhone supports them.
         model.aiSupport = AIService.support
@@ -265,8 +300,12 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
 
     func keyboardView(_ view: KeyboardView, didSwipe path: [CGPoint]) {
         guard page == .letters, Lexicon.shared.isLoaded else { return }
+        dismissPasteOffer()
         let decoder = SwipeDecoder(keyCenters: keyboard.letterCenters, keyWidth: keyboard.letterKeyWidth)
-        let words = decoder.decode(path, lexicon: .shared, limit: 4).map(applyShiftCase)
+        // The words the suggestion engine expects next break ties between same-shaped words
+        // ("the"/"there", "he"/"her"). Wikipedia pairs help here whichever engine is picked.
+        let expected = NextWordPredictor.shared.predictions(after: contextBefore, limit: 10, engine: .wikipedia)
+        let words = decoder.decode(path, lexicon: .shared, limit: 4, expected: expected).map(applyShiftCase)
         guard let best = words.first else {
             Haptics.shared.failure()
             return
@@ -275,6 +314,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         insertLeadingSpaceIfNeeded()
         insert(best)
         learnLastWord()
+        SwipeSamples.shared.swiped(best, path: path, keyCenters: keyboard.letterCenters, keyWidth: keyboard.letterKeyWidth)
         lastSwipe = (best, words)
         pendingAutoSpace = true
         autoSpaceInserted = false
@@ -287,6 +327,8 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
 
     private func typeChar(_ c: String) {
         guard let ch = c.first else { return }
+        SwipeSamples.shared.commit()
+        dismissPasteOffer()
         let isWordChar = ch.isLetter || ch.isNumber
         let sentencePunct = ".,!?;:".contains(ch)
         if isWordChar, pendingAutoSpace { insertLeadingSpaceIfNeeded() }
@@ -335,6 +377,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     }
 
     private func typeSpace() {
+        SwipeSamples.shared.commit()
         let now = CACurrentMediaTime()
         defer { if page != .letters { setPage(.letters) } }
         // Double-space → ". "
@@ -365,7 +408,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     /// Ends the current word with `trailing`, autocorrecting it if needed.
     private func commitWord(trailing: String) {
         let word = currentWord()
-        if BloopSettings.autocorrect, !word.isEmpty, let fix = engine.autocorrection(for: word), fix != word {
+        if BloopSettings.autocorrect, !word.isEmpty, let fix = suggester.autocorrection(for: word), fix != word {
             deleteBackward(word.count)
             insert(fix + trailing)
             lastCorrection = (word, fix, trailing)
@@ -387,6 +430,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         lastBackspaceDeleted = nil
         if let s = lastSwipe, contextBefore.hasSuffix(s.word) {
             deleteBackward(s.word.count)          // one backspace removes a whole swiped word
+            SwipeSamples.shared.discard()
         } else if isComposing {
             deleteBackward()
         } else if let sel = proxy.selectedText, !sel.isEmpty {
@@ -400,6 +444,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     }
 
     private func typeReturn() {
+        SwipeSamples.shared.commit()
         if isComposing {
             submit()
             return
@@ -448,6 +493,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         if let swipe = lastSwipe, contextBefore.hasSuffix(swipe.word) {
             deleteBackward(swipe.word.count)
             insert(s.text)
+            SwipeSamples.shared.corrected(to: s.text)
             lastSwipe = (s.text, swipe.alternatives)
             pendingAutoSpace = true
             showSwipeSuggestions(primary: s.text, all: swipe.alternatives)
@@ -486,6 +532,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
 
     private func refreshAfterEdit() {
         model.toolbarExpanded = false   // typing brings the suggestions back
+        suggester.cancel()              // a result for an earlier word must not land now
         // Cursor in the middle of a word ("i|s"): suggestions would only see half of it.
         let charAfterCursor: Character? = isComposing
             ? model.query.dropFirst(min(model.queryCursor, model.query.count)).first
@@ -497,7 +544,11 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
             let word = currentWord()
             if !word.isEmpty {
                 AIPredictor.shared.cancel()
-                model.suggestions = withEmoji(engine.suggestions(for: word), for: word)
+                // Worked out in the background so the next tap isn't held up.
+                suggester.suggestions(for: word) { [weak self] list in
+                    guard let self, self.lastSwipe == nil, self.currentWord() == word else { return }
+                    self.model.suggestions = self.withEmoji(list, for: word)
+                }
             } else if BloopSettings.nextWordSuggestions, !isComposing,
                       // Nothing typed yet → show the toolbar, not guesses.
                       !contextBefore.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
@@ -556,6 +607,9 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
 
     // MARK: Appearance & layout
 
+    /// The lightest background that still receives touches (see `refreshAppearance`).
+    static let touchableClear = UIColor(white: 0.5, alpha: 0.01)
+
     private func refreshAppearance() {
         let dark = proxy.keyboardAppearance == .dark || traitCollection.userInterfaceStyle == .dark
         let seamless = BloopSettings.seamlessBackground
@@ -574,7 +628,10 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         // above them we can't paint). Seamless: sit directly on that panel like Apple's keyboard.
         // Off: paint the theme's background (iOS's strip then shows above it).
         backgroundLayer.isHidden = seamless
-        view.backgroundColor = .clear
+        // Never fully clear: iOS doesn't deliver touches that land on fully transparent pixels of
+        // a keyboard extension, so with the seamless background every tap in the gaps between
+        // keys (a fifth of the keyboard) silently vanished. This is invisible but still counts.
+        view.backgroundColor = Self.touchableClear
         // Bar size follows the same setting at the same moment (it can change while we're loaded).
         // Seamless: 32 pt, centred, tuned for the ~16 pt of panel iOS often adds above us.
         // Off: our painted area starts at our top edge; 38 pt with icons 9.5 pt lower gives
@@ -1121,6 +1178,13 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
             BloopSettings.clipboardSeenChangeCount = pb.changeCount
         }
         model.clipboardFresh = pb.changeCount != BloopSettings.clipboardSeenChangeCount && pb.hasStrings
+    }
+
+    /// The Paste chip is an offer for an empty moment: once you start typing instead, it steps
+    /// aside so the bar has room for all three suggestions. What you copied is still in the
+    /// clipboard panel.
+    private func dismissPasteOffer() {
+        if model.clipboardFresh { markClipboardSeen() }
     }
 
     private func markClipboardSeen() {

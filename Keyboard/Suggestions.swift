@@ -11,6 +11,47 @@ struct Suggestion: Identifiable, Hashable {
     var isEmoji = false
 }
 
+/// Keeps the spell checker from holding up the next tap.
+///
+/// UIKit's spell checker only runs on the main thread and takes up to 20 ms per keystroke on
+/// an iPhone (far longer the first time). Instead of running inside every key press,
+/// suggestions are worked out just after it; a key pressed before then cancels the work.
+@MainActor
+final class SuggestionWorker {
+    private let engine = SuggestionEngine()
+    private var pending: DispatchWorkItem?
+    /// How long typing has to pause before the suggestion bar catches up. Short enough to
+    /// feel instant, long enough that a burst of keys works out suggestions once, not per key.
+    static let delay: TimeInterval = 0.04
+
+    /// Loads the spell checker's data before the first keystroke needs it.
+    func warmUp() {
+        DispatchQueue.main.async { _ = self.engine.suggestions(for: "th") }
+    }
+
+    /// Works out suggestions for `word` after a short pause; `done` isn't called if another
+    /// request or `cancel()` comes first.
+    func suggestions(for word: String, done: @escaping ([Suggestion]) -> Void) {
+        pending?.cancel()
+        let item = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.pending = nil
+            done(self.engine.suggestions(for: word))
+        }
+        pending = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.delay, execute: item)
+    }
+
+    /// Drops pending work: something else owns the suggestion bar now.
+    func cancel() {
+        pending?.cancel()
+        pending = nil
+    }
+
+    /// What space should turn `word` into (usually remembered from the suggestion bar).
+    func autocorrection(for word: String) -> String? { engine.autocorrection(for: word) }
+}
+
 /// Word completions and autocorrect, using iOS's spell checker plus our frequency lexicon.
 @MainActor
 final class SuggestionEngine {
@@ -30,8 +71,21 @@ final class SuggestionEngine {
     /// Words that "ill", "id", "lets", "hes", "shes", "wont", "well", "were" collide with; only correct when unambiguous.
     private let ambiguous: Set<String> = ["ill", "id", "lets", "hes", "shes", "wont", "its"]
 
+    /// Spell-checker answers for recent words: each keystroke asks about the same word several
+    /// times, and space asks again.
+    private var knownMemo: [String: Bool] = [:]
+    private var correctionMemo: [String: String?] = [:]
+
     func isKnown(_ word: String) -> Bool {
         if Lexicon.shared.score(of: word) != nil { return true }
+        if let k = knownMemo[word] { return k }
+        let known = checkerKnows(word)
+        if knownMemo.count > 300 { knownMemo.removeAll() }
+        knownMemo[word] = known
+        return known
+    }
+
+    private func checkerKnows(_ word: String) -> Bool {
         let ns = word as NSString
         let r = checker.rangeOfMisspelledWord(in: word, range: NSRange(location: 0, length: ns.length),
                                               startingAt: 0, wrap: false, language: language)
@@ -63,6 +117,15 @@ final class SuggestionEngine {
 
     /// What space/punctuation should turn `word` into, or nil to leave it alone.
     func autocorrection(for word: String) -> String? {
+        // A remembered fix no longer applies once the word is learned (backspace undid it).
+        if let hit = correctionMemo[word], hit == nil || Lexicon.shared.score(of: word) == nil { return hit }
+        let fix = workOutCorrection(for: word)
+        if correctionMemo.count > 300 { correctionMemo.removeAll() }
+        correctionMemo[word] = .some(fix)
+        return fix
+    }
+
+    private func workOutCorrection(for word: String) -> String? {
         guard !word.isEmpty, word.count <= 30 else { return nil }
         let lower = word.lowercased()
         if let c = contractions[lower], !ambiguous.contains(lower) {

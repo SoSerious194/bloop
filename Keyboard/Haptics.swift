@@ -11,11 +11,16 @@ final class Haptics {
     static let shared = Haptics()
 
     private var strength: HapticStrength = .medium
+    private var style: HapticStyle = .crisp
+    private var keyFeel = HapticFeel.key(.crisp, strength: .medium)
+    private var modifierFeel = HapticFeel.modifier(.crisp, strength: .medium)
     private var swipeTicksEnabled = true
     private weak var view: UIView?
 
     private var keyGen: UIImpactFeedbackGenerator?
     private var modifierGen: UIImpactFeedbackGenerator?
+    private var keyEchoGen: UIImpactFeedbackGenerator?
+    private var modifierEchoGen: UIImpactFeedbackGenerator?
     private var tickGen: UIImpactFeedbackGenerator?
     private var selectionGen: UISelectionFeedbackGenerator?
     private var notifyGen: UINotificationFeedbackGenerator?
@@ -27,21 +32,17 @@ final class Haptics {
         self.view = view
         strength = BloopSettings.hapticStrength
         swipeTicksEnabled = BloopSettings.swipeHapticTicks
-        let (keyStyle, modStyle) = styles
-        keyGen = UIImpactFeedbackGenerator(style: keyStyle, view: view)
-        modifierGen = UIImpactFeedbackGenerator(style: modStyle, view: view)
+        style = BloopSettings.hapticStyle
+        keyFeel = HapticFeel.key(style, strength: strength)
+        modifierFeel = HapticFeel.modifier(style, strength: strength)
+        keyGen = UIImpactFeedbackGenerator(style: keyFeel.style, view: view)
+        modifierGen = UIImpactFeedbackGenerator(style: modifierFeel.style, view: view)
+        keyEchoGen = keyFeel.echo.map { UIImpactFeedbackGenerator(style: $0.style, view: view) }
+        modifierEchoGen = modifierFeel.echo.map { UIImpactFeedbackGenerator(style: $0.style, view: view) }
         tickGen = UIImpactFeedbackGenerator(style: .soft, view: view)
         selectionGen = UISelectionFeedbackGenerator(view: view)
         notifyGen = UINotificationFeedbackGenerator(view: view)
         prepare()
-    }
-
-    private var styles: (UIImpactFeedbackGenerator.FeedbackStyle, UIImpactFeedbackGenerator.FeedbackStyle) {
-        switch strength {
-        case .off, .light: (.light, .light)
-        case .medium, .strong: (.rigid, .medium)
-        case .max: (.heavy, .heavy)
-        }
     }
 
     /// (key, modifier, swipe-tick) intensities 0…1.
@@ -57,9 +58,15 @@ final class Haptics {
 
     /// Wakes the Taptic Engine so the next tap has no latency. Call on touch-down.
     func prepare() {
+        // Picked up live, so changes on the app's Haptics page apply while you type there.
+        if let view, BloopSettings.hapticStrength != strength || BloopSettings.hapticStyle != style {
+            configure(for: view)
+        }
         guard strength != .off else { return }
         keyGen?.prepare()
         modifierGen?.prepare()
+        keyEchoGen?.prepare()
+        modifierEchoGen?.prepare()
     }
 
     private func at(_ p: CGPoint?) -> CGPoint { p ?? view.map { CGPoint(x: $0.bounds.midX, y: $0.bounds.midY) } ?? .zero }
@@ -67,15 +74,27 @@ final class Haptics {
     /// Letter / number / symbol key pressed.
     func key(at p: CGPoint? = nil) {
         guard strength != .off else { return }
-        keyGen?.impactOccurred(intensity: intensities.0, at: at(p))
-        keyGen?.prepare()
+        play(keyFeel, intensities.0, keyGen, keyEchoGen, at: at(p))
     }
 
     /// Shift, backspace, space, return, page switch.
     func modifier(at p: CGPoint? = nil) {
         guard strength != .off else { return }
-        modifierGen?.impactOccurred(intensity: intensities.1, at: at(p))
-        modifierGen?.prepare()
+        play(modifierFeel, intensities.1, modifierGen, modifierEchoGen, at: at(p))
+    }
+
+    /// The main tap now, then the style's echo (if any) a few milliseconds later.
+    private func play(_ feel: HapticFeel, _ intensity: CGFloat, _ gen: UIImpactFeedbackGenerator?,
+                      _ echoGen: UIImpactFeedbackGenerator?, at point: CGPoint) {
+        let main = min(1, intensity * feel.scale)
+        gen?.impactOccurred(intensity: main, at: point)
+        gen?.prepare()
+        if let echo = feel.echo, let echoGen {
+            DispatchQueue.main.asyncAfter(deadline: .now() + echo.delay) {
+                echoGen.impactOccurred(intensity: main * echo.scale, at: point)
+                echoGen.prepare()
+            }
+        }
     }
 
     /// Finger glided onto a new key during a swipe. Rate-limited so it feels like texture, not buzz.

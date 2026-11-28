@@ -14,6 +14,14 @@ struct BloopApp: App {
     /// Debug aid: launch with `-aiSelfTest` to run one AI request and log the result.
     private static func selfTestIfRequested() async {
         #if DEBUG
+        // `-dumpSwipeSamples` prints the glide swipes the keyboard saved (Keyboard/SwipeSamples.swift).
+        if ProcessInfo.processInfo.arguments.contains("-dumpSwipeSamples"),
+           let url = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: BloopSettings.appGroup)?
+            .appendingPathComponent("swipes.txt") {
+            print("[swipes-begin]")
+            print((try? String(contentsOf: url, encoding: .utf8)) ?? "(no samples)")
+            print("[swipes-end]")
+        }
         if ProcessInfo.processInfo.arguments.contains("-languageQualitySelfTest") {
             // Round trip: English → language → English, and compare meaning (word overlap).
             let sentences = ["I will call you tomorrow morning.", "The weather is very nice today."]
@@ -195,12 +203,13 @@ struct ContentView: View {
 
                 Section {
                     topicLink("Appearance", icon: "paintpalette.fill", value: themeName,
-                              topics: [.appearance])
+                              topics: [.appearance], tryIt: true)
                     topicLink("Typing", icon: "character.cursor.ibeam", value: engineName,
                               topics: [.suggestions, .textCorrection, .glideTyping])
                     topicLink("Keys", icon: "keyboard.fill", topics: [.keys])
-                    topicLink("Haptics", icon: "hand.tap.fill",
-                              value: HapticStrength(rawValue: haptics)?.label, topics: [.haptics])
+                    NavigationLink { hapticsPage } label: {
+                        SettingsRow("Haptics", icon: "hand.tap.fill", value: hapticsSummary)
+                    }
                     topicLink("Clipboard", icon: "doc.on.clipboard.fill", topics: [.clipboard])
                 }
 
@@ -273,6 +282,39 @@ struct ContentView: View {
         .padding(.top, 24)
     }
 
+    @AppStorage(BloopSettings.Key.hapticStyle, store: BloopSettings.defaults) private var hapticStyle = HapticStyle.crisp.rawValue
+
+    @State private var pageTryText = ""
+
+    /// A field on a settings page for trying changes on the keyboard as you make them.
+    private var tryItSection: some View {
+        Section {
+            TextField("Type here with Bloop to try it", text: $pageTryText)
+        } header: {
+            Text("Try it")
+        } footer: {
+            Text("Keep the keyboard open while you change settings; it updates right away.")
+        }
+    }
+
+    /// Feel and strength, with a field to type in so you can feel changes right away.
+    private var hapticsPage: some View {
+        Form {
+            tryItSection
+            BloopSettingsSections(topics: [.haptics], onChange: { BloopSettings.notifyChanged() },
+                                  onHapticChange: { HapticPreview.play() })
+        }
+        .scrollDismissesKeyboard(.never)
+        .navigationTitle("Haptics")
+        .readableWidth()
+    }
+
+    private var hapticsSummary: String {
+        let strength = HapticStrength(rawValue: haptics) ?? .medium
+        guard strength != .off else { return "Off" }
+        return "\((HapticStyle(rawValue: hapticStyle) ?? .crisp).label) · \(strength.label)"
+    }
+
     private var themeName: String {
         KeyboardTheme.gallery.first { $0.id == themeID }?.name ?? "Auto"
     }
@@ -291,12 +333,15 @@ struct ContentView: View {
 
     /// A row that opens one or more groups of keyboard settings on their own page.
     private func topicLink(_ title: String, icon: String, value: String? = nil,
-                           topics: [SettingsTopic]) -> some View {
+                           topics: [SettingsTopic], tryIt: Bool = false) -> some View {
         NavigationLink {
             Form {
-                BloopSettingsSections(topics: topics, onHapticChange: { HapticPreview.play($0) },
+                if tryIt { tryItSection }
+                BloopSettingsSections(topics: topics, onChange: { BloopSettings.notifyChanged() },
+                                      onHapticChange: { HapticPreview.play() },
                                       allowsCustomColor: true)
             }
+            .scrollDismissesKeyboard(.never)
             .navigationTitle(title)
             .readableWidth()
         } label: {
@@ -455,19 +500,29 @@ struct AskTestView: View {
 }
 
 enum HapticPreview {
-    static func play(_ s: HapticStrength) {
-        guard s != .off else { return }
-        let style: UIImpactFeedbackGenerator.FeedbackStyle = s == .max ? .heavy : (s == .light ? .light : .rigid)
-        let intensity: CGFloat = switch s {
+    /// Plays a short burst in the saved feel and strength, so you can feel the typing rhythm.
+    static func play() {
+        let strength = BloopSettings.hapticStrength
+        guard strength != .off else { return }
+        let feel = HapticFeel.key(BloopSettings.hapticStyle, strength: strength)
+        let base: CGFloat = switch strength {
         case .light: 0.55
         case .medium: 0.75
         default: 1.0
         }
-        let g = UIImpactFeedbackGenerator(style: style)
-        g.prepare()
-        // A short burst so you can feel the typing rhythm.
+        let intensity = min(1, base * feel.scale)
+        let main = UIImpactFeedbackGenerator(style: feel.style)
+        let echo = feel.echo.map { UIImpactFeedbackGenerator(style: $0.style) }
+        main.prepare()
+        echo?.prepare()
         for i in 0..<4 {
-            DispatchQueue.main.asyncAfter(deadline: .now() + Double(i) * 0.09) { g.impactOccurred(intensity: intensity) }
+            let t = Double(i) * 0.12
+            DispatchQueue.main.asyncAfter(deadline: .now() + t) { main.impactOccurred(intensity: intensity) }
+            if let e = feel.echo, let echo {
+                DispatchQueue.main.asyncAfter(deadline: .now() + t + e.delay) {
+                    echo.impactOccurred(intensity: intensity * e.scale)
+                }
+            }
         }
     }
 }

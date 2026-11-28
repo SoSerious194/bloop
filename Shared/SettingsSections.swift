@@ -13,12 +13,15 @@ struct BloopSettingsSections: View {
     /// Which groups to show (all of them by default).
     var topics: [SettingsTopic] = SettingsTopic.allCases
     var onChange: () -> Void = {}
-    var onHapticChange: (HapticStrength) -> Void = { _ in }
+    /// Plays a sample after the haptic feel or strength changes (the new values are saved first).
+    var onHapticChange: () -> Void = {}
     /// The system colour wheel only works in the app, not inside the keyboard.
     var allowsCustomColor = false
 
     @AppStorage(K.haptics, store: BloopSettings.defaults) private var haptics = HapticStrength.medium.rawValue
+    @AppStorage(K.hapticStyle, store: BloopSettings.defaults) private var hapticStyle = HapticStyle.crisp.rawValue
     @AppStorage(K.height, store: BloopSettings.defaults) private var height = KeyboardHeight.normal.rawValue
+    @AppStorage(K.keySpacing, store: BloopSettings.defaults) private var keySpacing = KeySpacing.standard.rawValue
     @AppStorage(K.suggestionEngine, store: BloopSettings.defaults) private var suggestionEngine = SuggestionSource.bloop.rawValue
 
     /// Apple Intelligence is offered only where this device can run it.
@@ -58,8 +61,18 @@ struct BloopSettingsSections: View {
                           subtitle: "Sit on iOS's keyboard panel. Off shows each theme's colour behind the keys, with iOS's strip above it",
                           key: K.seamless, default: true, onChange: onChange)
             SettingToggle("Key borders", key: K.keyBorders, default: true, onChange: onChange)
+            Picker("Key spacing", selection: $keySpacing) {
+                ForEach(KeySpacing.allCases) { Text($0.label).tag($0.rawValue) }
+            }
+            .onChange(of: keySpacing) { _, _ in onChange() }
+            Picker("Keyboard height", selection: $height) {
+                ForEach(KeyboardHeight.allCases) { Text($0.label).tag($0.rawValue) }
+            }
+            .onChange(of: height) { _, _ in onChange() }
         } header: {
             Text("Theme")
+        } footer: {
+            Text("Tighter spacing makes wider keys.")
         }
     }
 
@@ -125,10 +138,6 @@ struct BloopSettingsSections: View {
             SettingToggle("Show emoji key", key: K.emojiKey, default: true, onChange: onChange)
             SettingToggle("Long-press for symbols", key: K.longPressSymbols, default: true, onChange: onChange)
             SettingToggle("Popup on keypress", key: K.popups, default: true, onChange: onChange)
-            Picker("Keyboard height", selection: $height) {
-                ForEach(KeyboardHeight.allCases) { Text($0.label).tag($0.rawValue) }
-            }
-            .onChange(of: height) { _, _ in onChange() }
         } header: {
             Text("Keys")
         }
@@ -150,23 +159,61 @@ struct BloopSettingsSections: View {
     }
 
     private var hapticsSection: some View {
-        Section {
-            Picker("Haptic strength", selection: $haptics) {
-                ForEach(HapticStrength.allCases) { Text($0.label).tag($0.rawValue) }
+        Group {
+            Section {
+                ForEach(HapticStyle.allCases) { style in
+                    Button {
+                        // Tapping the current feel plays it again.
+                        if hapticStyle == style.rawValue { onHapticChange() } else { hapticStyle = style.rawValue }
+                    } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(style.label)
+                                Text(style.detail)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            // Always laid out (just hidden when not chosen) so picking a feel
+                            // never re-wraps its text.
+                            Image(systemName: "checkmark")
+                                .fontWeight(.semibold)
+                                .opacity(hapticStyle == style.rawValue ? 1 : 0)
+                                .accessibilityHidden(true)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(hapticStyle == style.rawValue ? .isSelected : [])
+                }
+            } header: {
+                Text("Feel")
+            } footer: {
+                Text("Tap a feel to try it.")
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            // The segmented control is the row: no card behind it, no extra insets.
-            .listRowInsets(EdgeInsets())
-            .listRowBackground(Color.clear)
-            .onChange(of: haptics) { _, new in
+            .onChange(of: hapticStyle) { _, _ in
                 onChange()
-                onHapticChange(HapticStrength(rawValue: new) ?? .medium)
+                onHapticChange()
             }
-        } header: {
-            Text("Haptic feedback")
-        } footer: {
-            Text("Key sounds are always off.")
+
+            Section {
+                Picker("Haptic strength", selection: $haptics) {
+                    ForEach(HapticStrength.allCases) { Text($0.label).tag($0.rawValue) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                // The segmented control is the row: no card behind it, no extra insets.
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+                .onChange(of: haptics) { _, _ in
+                    onChange()
+                    onHapticChange()
+                }
+            } header: {
+                Text("Strength")
+            } footer: {
+                Text("Key sounds are always off.")
+            }
         }
     }
 }

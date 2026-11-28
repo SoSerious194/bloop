@@ -704,7 +704,7 @@ struct AssistantPanelView: View {
                     .foregroundStyle(.orange)
             }
             BloopSettingsSections(onChange: model.onSettingsChanged,
-                                    onHapticChange: { _ in Haptics.shared.key() })
+                                    onHapticChange: { Haptics.shared.key() })
         }
         .scrollContentBackground(.hidden)
         .background(Color.clear)

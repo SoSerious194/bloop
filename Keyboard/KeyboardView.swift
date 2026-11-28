@@ -51,7 +51,9 @@ final class KeyboardView: UIView {
     /// Nominal row height; the actual height is spread evenly over the current page's rows.
     var rowHeight: CGFloat = 54
     private var layoutRowHeight: CGFloat = 54
-    private let hGap: CGFloat = 6
+    /// Gap between keys (Appearance → Key spacing). Narrow gaps make wider keys; touches in
+    /// the gaps still go to the nearest key.
+    var hGap: CGFloat = KeySpacing.standard.gap { didSet { if hGap != oldValue { setNeedsLayout() } } }
     private let vGap: CGFloat = 11
     private let sideInset: CGFloat = 3
 
@@ -71,6 +73,9 @@ final class KeyboardView: UIView {
     private enum TouchMode { case tap, swipe, cursor, alternates, backspaceRepeat, deleteGesture }
     @MainActor private final class TouchInfo {
         var node: Node
+        /// The key the finger landed on (a fast tap that drifts still means this key).
+        let startNode: Node
+        let startTime = CACurrentMediaTime()
         let start: CGPoint
         var mode: TouchMode = .tap
         var path: [CGPoint] = []
@@ -79,10 +84,13 @@ final class KeyboardView: UIView {
         var deleted: [String] = []
         var longPressTimer: Timer?
         var consumed = false
-        init(node: Node, start: CGPoint) { self.node = node; self.start = start }
+        init(node: Node, start: CGPoint) { self.node = node; self.startNode = node; self.start = start }
     }
     private var touches: [UITouch: TouchInfo] = [:]
     private var lastShiftTap: CFTimeInterval = 0
+    /// When a letter was last typed (or anything typed straight after one). Right after typing,
+    /// a finger that slides is far more likely a fast tap than the start of a glide.
+    private var lastLetterTime: CFTimeInterval = 0
     private var backspaceTimer: Timer?
     private var backspaceRepeats = 0
 
@@ -125,6 +133,9 @@ final class KeyboardView: UIView {
             insertSubview(node.cap, belowSubview: popup)
         }
         restyle()
+        // Lay the new keys out now: a tap that lands before the next layout pass (typing right
+        // after shift) would otherwise hit zero-sized keys and come out as "Q".
+        if bounds.width > 0 { layoutKeys() }
         setNeedsLayout()
     }
 
@@ -148,6 +159,10 @@ final class KeyboardView: UIView {
             isWide = wide
             rebuild()   // adds or removes the split key
         }
+        layoutKeys()
+    }
+
+    private func layoutKeys() {
         let unitW = (bounds.width - sideInset * 2) / 10
         letterKeyWidth = unitW - hGap
         // Split: letter rows use phone-sized keys at both edges, with a gap in the middle.
@@ -211,10 +226,19 @@ final class KeyboardView: UIView {
             let p = t.location(in: self)
             guard let node = node(at: p) else { continue }
             // Rollover: a new finger lands while another is still tapping → commit the earlier key now.
-            for (_, info) in touches where info.mode == .tap && !info.consumed {
-                commitTap(info)
-                info.consumed = true
-                setPressed(info.node, false)
+            for (_, info) in touches where !info.consumed {
+                if info.mode == .tap {
+                    commitTap(info)
+                    info.consumed = true
+                    setPressed(info.node, false)
+                } else if info.mode == .swipe, isFlick(info) {
+                    // That "glide" was a fast tap that slid: type its key before the new one.
+                    endTrail()
+                    info.mode = .tap
+                    info.node = info.startNode
+                    commitTap(info)
+                    info.consumed = true
+                }
             }
             let info = TouchInfo(node: node, start: p)
             info.path = [p]
@@ -289,10 +313,14 @@ final class KeyboardView: UIView {
                     setPressed(info.node, true)
                     info.node.cap.setSpaceText("◀  ▶", theme: theme)
                 } else if swipeEnabled, isLetter(info.node), touches.count == 1,
-                          dist > max(letterKeyWidth * 0.6, 16) {
+                          isStartOfGlide(info, distance: dist) {
                     beginSwipe(info, at: p)
-                } else if let n = node(at: p), n !== info.node, case .char = n.spec.action, case .char = info.node.spec.action {
-                    // Finger slid to a neighbouring key before lifting: follow it (like iOS).
+                } else if CACurrentMediaTime() - info.startTime > 0.15,
+                          let n = node(at: p), n !== info.node, case .char = n.spec.action, case .char = info.node.spec.action,
+                          n.frame.insetBy(dx: -hGap / 4, dy: -vGap / 4).contains(p) {
+                    // A deliberate slide onto a neighbouring key before lifting: follow it (like iOS).
+                    // Fast taps keep the key they landed on: a finger rolls a little as the next
+                    // one comes down, and following that drift typed "eorks" for "works".
                     setPressed(info.node, false)
                     info.node = n
                     info.longPressTimer?.invalidate()
@@ -353,7 +381,13 @@ final class KeyboardView: UIView {
             case .swipe:
                 info.path.append(t.location(in: self))
                 endTrail()
-                delegate?.keyboardView(self, didSwipe: info.path)
+                if isFlick(info) {
+                    // A fast tap whose finger slid a little: type the key it landed on instead of
+                    // decoding a two-key "glide" (which drops the letter or picks a wrong word).
+                    delegate?.keyboardView(self, didTrigger: info.startNode.spec.action)
+                } else {
+                    delegate?.keyboardView(self, didSwipe: info.path)
+                }
             case .cursor:
                 restyle()
             case .alternates:
@@ -378,10 +412,36 @@ final class KeyboardView: UIView {
         restyle()
     }
 
+
+    /// A short, quick slide is a tap, not a glide: the finger travelled less than about
+    /// 1.25 key widths in under a quarter of a second. Real glides go further and take longer.
+    private func isFlick(_ info: TouchInfo) -> Bool {
+        guard let end = info.path.last else { return true }
+        let travel = hypot(end.x - info.start.x, end.y - info.start.y)
+        return CACurrentMediaTime() - info.startTime < 0.25 && travel < max(letterKeyWidth, 28) * 1.25
+    }
+
     private func commitTap(_ info: TouchInfo) {
+        let now = CACurrentMediaTime()
+        if isLetter(info.node) || now - lastLetterTime < 0.5 { lastLetterTime = now }
         info.longPressTimer?.invalidate()
         delegate?.keyboardView(self, didTrigger: info.node.spec.action)
         if touches.count <= 1 { popup.hide() }
+    }
+
+    /// Whether a sliding finger has started a glide, using AOSP LatinIME's rule
+    /// (GestureStrokeRecognitionPoints.isStartOfAGesture with config-common.xml's values).
+    /// Within half a second of typing a letter, a glide has to travel 6 key widths and last
+    /// 300 ms, easing to half a key and 20 ms over 450 ms; fast taps that slide stay taps.
+    private func isStartOfGlide(_ info: TouchInfo, distance: CGFloat) -> Bool {
+        let elapsed = CACurrentMediaTime() - info.startTime
+        let keyW = max(letterKeyWidth, 28)
+        let afterFastTyping = info.startTime - lastLetterTime < 0.5
+        guard afterFastTyping, elapsed < 0.45 else {
+            return distance > max(keyW * 0.6, 16)
+        }
+        let decay = elapsed / 0.45
+        return elapsed >= 0.3 - 0.28 * decay && distance >= keyW * (6 - 5.5 * decay)
     }
 
     // MARK: Swipe trail
