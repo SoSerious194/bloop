@@ -12,7 +12,7 @@ enum WebSearchError: LocalizedError {
     case noFullAccess, noResults, http(Int)
     var errorDescription: String? {
         switch self {
-        case .noFullAccess: "Web search needs Full Access. Turn it on in Settings → General → Keyboard → Keyboards → Tactile."
+        case .noFullAccess: "Web search needs Full Access. Turn it on in Settings → General → Keyboard → Keyboards → Bloop."
         case .noResults: "No results found."
         case .http(let code): "Search failed (HTTP \(code))."
         }
@@ -26,7 +26,7 @@ enum WebSearch {
     private static let session: URLSession = {
         let cfg = URLSessionConfiguration.ephemeral
         cfg.timeoutIntervalForRequest = 8
-        cfg.httpAdditionalHeaders = ["User-Agent": "TactileKeyboard/1.0 (iOS keyboard)"]
+        cfg.httpAdditionalHeaders = ["User-Agent": "BloopKeyboard/1.0 (iOS keyboard)"]
         return URLSession(configuration: cfg)
     }()
 

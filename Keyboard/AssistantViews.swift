@@ -183,7 +183,7 @@ struct AssistantPanelView: View {
     private var settingsPanel: some View {
         Form {
             if !model.hasFullAccess {
-                Text("Turn on Full Access (Settings → General → Keyboard → Keyboards → Tactile) so these settings are saved.")
+                Text("Turn on Full Access (Settings → General → Keyboard → Keyboards → Bloop) so these settings are saved.")
                     .font(.footnote)
                     .foregroundStyle(.orange)
             }
@@ -200,7 +200,7 @@ struct AssistantPanelView: View {
         let t = model.theme
         return VStack(spacing: 0) {
             if !model.hasFullAccess && model.kind == .search {
-                notice("Web search needs Full Access: Settings → General → Keyboard → Keyboards → Tactile → Allow Full Access.")
+                notice("Web search needs Full Access: Settings → General → Keyboard → Keyboards → Bloop → Allow Full Access.")
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {

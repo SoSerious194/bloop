@@ -40,7 +40,7 @@ struct ContentView: View {
             Form {
                 setupSection
                 Section("Try it") {
-                    TextField("Tap here, then switch to Tactile with 🌐", text: $tryText, axis: .vertical)
+                    TextField("Tap here, then switch to Bloop with 🌐", text: $tryText, axis: .vertical)
                         .lineLimit(3...6)
                 }
                 TactileSettingsSections(onHapticChange: { HapticPreview.play($0) })
@@ -59,16 +59,16 @@ struct ContentView: View {
                     Text("Words you keep after undoing an autocorrect become swipeable, and the words you type next teach next-word suggestions. Stored only on this iPhone. The keyboard picks up a reset the next time it opens.")
                 }
             }
-            .navigationTitle("Tactile")
+            .navigationTitle("Bloop")
         }
     }
 
     private var setupSection: some View {
         Section {
             VStack(alignment: .leading, spacing: 10) {
-                step(1, "Open **Settings → General → Keyboard → Keyboards → Add New Keyboard** and pick **Tactile**.")
-                step(2, "Tap **Tactile** and turn on **Allow Full Access**. iOS needs it for haptics and web search. Nothing you type leaves your phone unless you search.")
-                step(3, "In any text field, hold 🌐 and choose Tactile.")
+                step(1, "Open **Settings → General → Keyboard → Keyboards → Add New Keyboard** and pick **Bloop**.")
+                step(2, "Tap **Bloop** and turn on **Allow Full Access**. iOS needs it for haptics and web search. Nothing you type leaves your phone unless you search.")
+                step(3, "In any text field, hold 🌐 and choose Bloop.")
             }
             .padding(.vertical, 4)
             Button {

@@ -29,7 +29,7 @@ final class KeyboardView: UIView {
     var needsGlobe = false { didSet { if needsGlobe != oldValue { rebuild() } } }
     var returnLabel: String? { didSet { if returnLabel != oldValue { rebuild() } } }
     var returnIsPrimary = false { didSet { if returnIsPrimary != oldValue { restyle() } } }
-    var spaceLabel = "Tactile" { didSet { if spaceLabel != oldValue { restyle() } } }
+    var spaceLabel = "Bloop" { didSet { if spaceLabel != oldValue { restyle() } } }
     var theme: KeyboardTheme = .light { didSet { restyle() } }
     var swipeEnabled = true
     var popupsEnabled = true
