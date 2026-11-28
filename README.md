@@ -17,6 +17,14 @@
 </p>
 
 <p align="center">
+  <a href="docs/video/bloop-promo.mp4">
+    <img src="docs/video/bloop-promo.gif" width="360" alt="Bloop in action: glide typing, an AI rewrite, themes and the emoji picker">
+  </a>
+  <br>
+  <sub><a href="docs/video/bloop-promo.mp4">Watch in full quality</a></sub>
+</p>
+
+<p align="center">
   <img src="docs/screenshots/keyboard.jpg" width="19%" alt="Typing with suggestions and an emoji suggestion">
   <img src="docs/screenshots/ai.jpg" width="19%" alt="Asking Apple Intelligence from the keyboard">
   <img src="docs/screenshots/emoji.jpg" width="19%" alt="Emoji picker">
