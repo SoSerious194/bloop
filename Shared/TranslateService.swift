@@ -44,15 +44,16 @@ enum TranslateService {
         "ar", "da", "de", "en", "es", "fi", "fr", "he", "hi", "id", "it", "ja", "ko", "ms", "nb", "nl",
         "pl", "pt-BR", "pt-PT", "ru", "sv", "th", "tr", "uk", "vi", "zh-Hans", "zh-Hant",
     ]
-    /// Apple Intelligence translated these well in an on-device test of 55 languages (iOS 27.2).
-    private static let betaCodes = ["af", "ca", "fa", "mk", "sw"]
+    /// Apple Intelligence translated these correctly in two on-device test runs over 55 languages
+    /// (iOS 27.2). Its other results were inconsistent: wrong language, mixed scripts, nonsense.
+    private static let betaCodes = ["af", "ca", "cs", "fa", "ne", "ur"]
     /// Everything else the on-device model garbled (wrong script, wrong language, half English),
     /// so they're offered only with a Google Cloud key.
     private static let googleCodes = [
-        "am", "az", "be", "bg", "bn", "bs", "cs", "cy", "el", "et", "eu", "fil", "ga", "gl", "gu", "ha",
-        "hr", "hu", "hy", "is", "ka", "kk", "km", "kn", "ky", "lo", "lt", "lv", "ml", "mn", "mr", "my",
-        "ne", "pa", "ps", "ro", "si", "sk", "sl", "so", "sq", "sr", "ta", "te", "tg", "ur", "uz", "xh",
-        "yo", "zu",
+        "am", "az", "be", "bg", "bn", "bs", "cy", "el", "et", "eu", "fil", "ga", "gl", "gu", "ha", "hr",
+        "hu", "hy", "is", "ka", "kk", "km", "kn", "ky", "lo", "lt", "lv", "mk", "ml", "mn", "mr", "my",
+        "pa", "ps", "ro", "si", "sk", "sl", "so", "sq", "sr", "sw", "ta", "te", "tg", "uz", "xh", "yo",
+        "zu",
     ]
 
     static let languages: [TranslateLanguage] = {
@@ -325,7 +326,7 @@ enum TranslateService {
     /// True when the "translation" is really the original (same words, or still in the source language).
     static func looksUntranslated(_ output: String, input: String, source: String, target: String) -> Bool {
         // Mixed or wrong scripts (Chinese inside Kannada, Russian for Armenian…) aren't translations.
-        if scriptMatch(output, target: target) < 0.85 { return true }
+        if scriptMatch(output, target: target) < 0.95 { return true }
         func letters(_ s: String) -> String { s.lowercased().filter(\.isLetter) }
         if output.isEmpty || letters(output) == letters(input) { return true }
         let r = NLLanguageRecognizer()

@@ -4,6 +4,8 @@ import Observation
 
 enum AssistantKind: Equatable {
     case ask, search, emoji, translate
+    /// Searching GIPHY.
+    case gif
     /// Searching the translate language list.
     case language
 }
@@ -51,6 +53,8 @@ final class AssistantModel {
         case clipboard
         /// Picking the translate source (true) or target (false) language.
         case languages(source: Bool)
+        /// The GIF / sticker picker in place of the keys.
+        case gif
     }
 
     var mode: Mode = .typing
@@ -92,6 +96,17 @@ final class AssistantModel {
     var isDownloading = false
     /// Whether the language list / search is picking the source (true) or target language.
     var languagePickSource = false
+
+    // GIFs
+    enum GIFTab: Equatable { case gifs, stickers, recent }
+    var gifTab: GIFTab = .gifs
+    /// The search shown in the panel ("" = trending).
+    var gifQuery = ""
+    var gifResults: [GIFItem] = []
+    var gifLoading = false
+    var gifError: String?
+    /// Results that update while you type a GIF search.
+    var gifLiveResults: [GIFItem] = []
 
     // Clipboard
     var clipItems: [ClipItem] = []
@@ -135,6 +150,10 @@ final class AssistantModel {
     var onOpenClipboard: () -> Void = {}
     var onOpenTranslate: () -> Void = {}
     var onOpenGIF: () -> Void = {}
+    var onGIFTab: (GIFTab) -> Void = { _ in }
+    var onSendGIF: (GIFItem) -> Void = { _ in }
+    var onGIFSearch: () -> Void = {}
+    var onClearGIFSearch: () -> Void = {}
     var onSearchTab: (SearchTab) -> Void = { _ in }
     var onCopyImage: (ImageResult) -> Void = { _ in }
     var onPickLanguage: (_ source: Bool) -> Void = { _ in }
@@ -152,7 +171,7 @@ final class AssistantModel {
 
     var kind: AssistantKind? {
         switch mode {
-        case .typing, .settings, .emoji, .clipboard, .languages: nil
+        case .typing, .settings, .emoji, .clipboard, .languages, .gif: nil
         case .composing(let k), .showing(let k): k
         }
     }

@@ -17,11 +17,15 @@ struct TopBarView: View {
                 case .emoji: emojiHeader
                 case .clipboard: clipboardHeader
                 case .languages(let source): languagesHeader(source: source)
+                case .gif: gifHeader
                 }
             }
             .frame(height: 46)
             if case .composing(let kind) = model.mode, kind == .ask || kind == .search {
                 composeAuxRow(kind).frame(height: 38)
+            }
+            if case .composing(.gif) = model.mode {
+                gifLiveRow.frame(height: 96)
             }
             if case .composing(.language) = model.mode {
                 languageResultsRow.frame(height: 46)
@@ -227,6 +231,60 @@ struct TopBarView: View {
             .background(Capsule().fill(model.theme.swiftUIKey))
         }
         .buttonStyle(.plain)
+    }
+
+    private var gifHeader: some View {
+        HStack(spacing: 8) {
+            Button { model.onGIFSearch() } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(model.theme.swiftUIAccent)
+                    Text(model.gifQuery.isEmpty ? "Search GIPHY" : model.gifQuery)
+                        .foregroundStyle(model.gifQuery.isEmpty ? model.theme.swiftUISecondary : model.theme.swiftUIText)
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
+                }
+                .font(.system(size: 16))
+                .padding(.horizontal, 12)
+                .frame(height: 36)
+                .background(Capsule().fill(model.theme.swiftUIKey))
+                .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            if !model.gifQuery.isEmpty {
+                Button { model.onClearGIFSearch() } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 18))
+                        .foregroundStyle(model.theme.swiftUISecondary)
+                        .frame(width: 32, height: 36)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Clear search")
+            }
+        }
+        .padding(.horizontal, 10)
+    }
+
+    /// Live GIF results while you type a search; tap one to copy it.
+    private var gifLiveRow: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                if model.gifLiveResults.isEmpty {
+                    Text(model.query.isEmpty ? "Type to search GIPHY" : "Searching…")
+                        .font(.footnote)
+                        .foregroundStyle(model.theme.swiftUISecondary)
+                        .padding(.horizontal, 12)
+                }
+                ForEach(model.gifLiveResults) { item in
+                    AnimatedGIFView(url: item.previewURL)
+                        .frame(width: max(60, min(150, 84 * item.aspect)), height: 84)
+                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .onTapGesture { model.onSendGIF(item) }
+                        .accessibilityLabel(item.title.isEmpty ? "GIF" : item.title)
+                }
+            }
+            .padding(.horizontal, 8)
+        }
+        .scrollEdgeEffectHidden(true, for: .all)
     }
 
     /// Asks before downloading a language pair for offline translation.
@@ -441,7 +499,8 @@ struct TopBarView: View {
                         ZStack(alignment: .leading) {
                             Text(kind == .ask ? "Ask anything…" : kind == .emoji ? "Search emoji"
                                  : kind == .translate ? "Type to translate"
-                                 : kind == .language ? "Search language or region" : "Search the web…")
+                                 : kind == .language ? "Search language or region"
+                                 : kind == .gif ? "Search GIPHY" : "Search the web…")
                                 .foregroundStyle(model.theme.swiftUISecondary)
                             if composing { Caret(color: model.theme.swiftUIAccent).offset(x: -1) }
                         }
@@ -563,6 +622,8 @@ struct AssistantPanelView: View {
             ClipboardPanelView(model: model)
         } else if case .languages(let source) = model.mode {
             LanguageListView(model: model, source: source)
+        } else if model.mode == .gif {
+            GIFPanelView(model: model)
         } else {
             answerPanel
         }

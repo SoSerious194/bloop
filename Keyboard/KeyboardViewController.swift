@@ -35,6 +35,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     private var isPanel: Bool {
         if case .languages = model.mode { return true }
         return isShowing || model.mode == .settings || model.mode == .emoji || model.mode == .clipboard
+            || model.mode == .gif
     }
     private var isTranslating: Bool { if case .composing(.translate) = model.mode { true } else { false } }
     private var translateTask: Task<Void, Never>?
@@ -151,6 +152,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         if isComposing {
             model.query += s
             if isTranslating { scheduleTranslate() }
+            if model.mode == .composing(.gif) { scheduleGIFSearch() }
         } else {
             proxy.insertText(s)
         }
@@ -161,6 +163,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         if isComposing {
             model.query.removeLast(min(n, model.query.count))
             if isTranslating { scheduleTranslate() }
+            if model.mode == .composing(.gif) { scheduleGIFSearch() }
         } else {
             for _ in 0..<n { proxy.deleteBackward() }
         }
@@ -469,6 +472,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         guard BloopSettings.autoCapitalize else { return false }
         if case .composing(.emoji) = model.mode { return false }
         if case .composing(.language) = model.mode { return false }
+        if case .composing(.gif) = model.mode { return false }
         let ctx = contextBefore
         if !isComposing {
             switch proxy.autocapitalizationType ?? .sentences {
@@ -505,7 +509,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         keyboard.keyBorders = BloopSettings.keyBorders
         keyboard.needsGlobe = needsInputModeSwitchKey
         if let kind = model.kind, isComposing {
-            keyboard.returnLabel = kind == .ask ? "Ask" : (kind == .search) ? "Search" : "Done"
+            keyboard.returnLabel = kind == .ask ? "Ask" : (kind == .search || kind == .gif) ? "Search" : "Done"
             keyboard.returnIsPrimary = true
         } else {
             let (label, primary) = returnKeyStyle(proxy.returnKeyType ?? .default)
@@ -534,6 +538,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         // AI and web search keep a strip under the field: quick actions, then suggestions.
         let chips: CGFloat = (model.mode == .composing(.ask) || model.mode == .composing(.search)) ? 38
             : (model.mode == .composing(.emoji) || model.mode == .composing(.language)) ? 46
+            : model.mode == .composing(.gif) ? 96
             : isTranslating ? 38 + (model.translateError == nil ? 0 : 28) + (model.downloadOffer == nil ? 0 : 40) : 0
         topBarHeight.constant = 46 + chips
         heightConstraint.constant = 46 + chips + keyboard.preferredHeight
@@ -573,9 +578,31 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
             if tab == .images, model.imageResults.isEmpty, !model.imagesLoading { loadImages() }
         }
         model.onCopyImage = { [weak self] img in self?.copyImage(img) }
-        model.onOpenGIF = { [weak self] in
+        model.onOpenGIF = { [weak self] in self?.openGIFs() }
+        model.onGIFTab = { [weak self] tab in
+            guard let self else { return }
+            Haptics.shared.selectionTick()
+            model.gifTab = tab
+            loadGIFs()
+        }
+        model.onSendGIF = { [weak self] item in self?.sendGIF(item) }
+        model.onGIFSearch = { [weak self] in
+            guard let self else { return }
             Haptics.shared.modifier()
-            self?.model.flash("GIF search is coming soon")
+            model.query = model.gifQuery
+            model.gifLiveResults = []
+            model.mode = .composing(.gif)
+            setPage(.letters)
+            refreshAppearance()
+            updateShift(afterEdit: true)
+            updateLayout()
+            if !model.query.isEmpty { scheduleGIFSearch() }
+        }
+        model.onClearGIFSearch = { [weak self] in
+            guard let self else { return }
+            Haptics.shared.selectionTick()
+            model.gifQuery = ""
+            loadGIFs()
         }
         model.onPickLanguage = { [weak self] source in
             guard let self else { return }
@@ -733,6 +760,101 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
             }
         }
         model.onOpenURL = { [weak self] in self?.open($0) }
+    }
+
+    // MARK: GIFs
+
+    private var gifTask: Task<Void, Never>?
+    private var gifLiveTask: Task<Void, Never>?
+
+    private func openGIFs() {
+        Haptics.shared.modifier()
+        aiTask?.cancel()
+        resetTransientState()
+        model.query = ""
+        model.mode = .gif
+        refreshAppearance()
+        updateLayout()
+        if model.gifResults.isEmpty || model.gifTab == .recent { loadGIFs() }
+    }
+
+    private func backToGIFPanel() {
+        Haptics.shared.modifier()
+        gifLiveTask?.cancel()
+        model.query = ""
+        model.mode = .gif
+        refreshAppearance()
+        updateLayout()
+    }
+
+    /// Fills the panel: recents, trending, or the current search.
+    private func loadGIFs() {
+        gifTask?.cancel()
+        model.gifError = nil
+        if model.gifTab == .recent {
+            model.gifResults = BloopSettings.recentGIFs
+            model.gifLoading = false
+            return
+        }
+        guard hasFullAccess, GiphyService.hasKey else { model.gifResults = []; return }
+        model.gifLoading = true
+        model.gifResults = []
+        let stickers = model.gifTab == .stickers, q = model.gifQuery
+        gifTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                let items = q.isEmpty ? try await GiphyService.trending(stickers: stickers)
+                                      : try await GiphyService.search(q, stickers: stickers)
+                guard !Task.isCancelled else { return }
+                model.gifResults = items
+            } catch is CancellationError {
+            } catch {
+                model.gifError = error.localizedDescription
+            }
+            model.gifLoading = false
+        }
+    }
+
+    /// Live results while typing a search (waits for a pause in typing).
+    private func scheduleGIFSearch() {
+        gifLiveTask?.cancel()
+        let q = model.query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty, hasFullAccess, GiphyService.hasKey else { model.gifLiveResults = []; return }
+        let stickers = model.gifTab == .stickers
+        gifLiveTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(380))
+            guard let self, !Task.isCancelled else { return }
+            if let items = try? await GiphyService.search(q, stickers: stickers), !Task.isCancelled {
+                model.gifLiveResults = items
+            }
+        }
+    }
+
+    /// Keyboards can only type text, so a GIF goes on the clipboard (still animated) for pasting.
+    private func sendGIF(_ item: GIFItem) {
+        guard hasFullAccess else {
+            model.flash("Turn on Full Access to copy GIFs")
+            return
+        }
+        Haptics.shared.key()
+        model.flash("Copying GIF…")
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                let data = try await GiphyService.data(for: item)
+                UIPasteboard.general.setData(data, forPasteboardType: UTType.gif.identifier)
+                capturedChangeCount = UIPasteboard.general.changeCount
+                markClipboardSeen()
+                var recents = BloopSettings.recentGIFs.filter { $0.id != item.id }
+                recents.insert(item, at: 0)
+                BloopSettings.recentGIFs = recents
+                Haptics.shared.success()
+                model.flash("GIF copied. Touch and hold the text field, then tap Paste.")
+            } catch {
+                Haptics.shared.failure()
+                model.flash("Couldn't copy that GIF")
+            }
+        }
     }
 
     // MARK: Image search
@@ -1026,6 +1148,10 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
             backToLanguageList()
             return
         }
+        if model.mode == .composing(.gif) {
+            backToGIFPanel()
+            return
+        }
         if isTranslating || { if case .languages = model.mode { return true } else { return false } }() {
             translateTask?.cancel()
             if translationMarked { proxy.unmarkText(); translationMarked = false }  // keep what was translated
@@ -1055,6 +1181,14 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
             backToLanguageList()
             return
         }
+        if model.mode == .composing(.gif) {
+            // Show the full grid for this search.
+            model.gifQuery = model.query.trimmingCharacters(in: .whitespacesAndNewlines)
+            if model.gifTab == .recent { model.gifTab = .gifs }
+            backToGIFPanel()
+            loadGIFs()
+            return
+        }
         let q = model.query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let kind = model.kind, !q.isEmpty else { return }
         Haptics.shared.modifier()
@@ -1066,7 +1200,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         switch kind {
         case .ask: stream(.ask(q))
         case .search: search(q)
-        case .emoji, .translate, .language: break
+        case .emoji, .translate, .language, .gif: break
         }
     }
 

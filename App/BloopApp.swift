@@ -117,6 +117,7 @@ struct BloopApp: App {
 struct ContentView: View {
     @AppStorage("aiModel", store: BloopSettings.defaults) private var aiModel = AIModelChoice.onDevice.rawValue
     @AppStorage("braveSearchKey", store: BloopSettings.defaults) private var braveKey = ""
+    @AppStorage(BloopSettings.Key.giphyKey, store: BloopSettings.defaults) private var giphyKey = ""
 
     @State private var tryText = ""
     @FocusState private var tryFocused: Bool
@@ -137,6 +138,7 @@ struct ContentView: View {
                 aiSection
                 TranslateSection()
                 searchSection
+                gifSection
                 Section {
                     LabeledContent("Learned words", value: "\(learnedCount)")
                     Button("Forget learned words & predictions", role: .destructive) {
@@ -211,6 +213,19 @@ struct ContentView: View {
             Text("Apple Intelligence")
         } footer: {
             Text("Tap \(Image(systemName: "sparkles")) on the keyboard to ask anything, or use quick actions (Fix grammar, Rewrite, Shorter…) on what you've typed. Answers come from Apple's on-device model: free, private and offline.")
+        }
+    }
+
+    private var gifSection: some View {
+        Section {
+            SecureField("GIPHY API key", text: $giphyKey)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            Link("Get a free key at developers.giphy.com", destination: URL(string: "https://developers.giphy.com/dashboard/")!)
+        } header: {
+            Text("GIFs")
+        } footer: {
+            Text("Tap GIF on the keyboard for trending GIFs, stickers and search. On GIPHY's site, create an app and choose API (not SDK). Tapping a GIF copies it so you can paste it. Powered by GIPHY.")
         }
     }
 
@@ -328,7 +343,7 @@ struct TranslateSection: View {
         } header: {
             Text("Translate")
         } footer: {
-            Text("Tap the translate button on the keyboard, type in any language, and the translation appears as you type. Offline languages (26) use Apple's translator: free and private once downloaded. Beta languages (Afrikaans, Catalan, Persian, Swahili, Macedonian) use Apple Intelligence on-device. Add a Google Cloud API key to unlock about 50 more, including Tamil, Telugu, Bengali, Marathi, Gujarati, Punjabi, Urdu and Filipino (Google bills your Cloud account and the text goes to Google).")
+            Text("Tap the translate button on the keyboard, type in any language, and the translation appears as you type. Offline languages (26) use Apple's translator: free and private once downloaded. Beta languages (Afrikaans, Catalan, Czech, Nepali, Persian, Urdu) use Apple Intelligence on-device. Add a Google Cloud API key to unlock about 50 more, including Tamil, Telugu, Bengali, Marathi, Gujarati, Punjabi, Urdu and Filipino (Google bills your Cloud account and the text goes to Google).")
         }
         .task(id: "\(downloadSource)>\(target)") { await refreshStatus() }
         .translationTask(downloadConfig) { session in

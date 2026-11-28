@@ -89,6 +89,8 @@ enum BloopSettings {
         // AI & search
         static let model = "aiModel"
         static let braveKey = "braveSearchKey"
+        static let giphyKey = "giphyKey"
+        static let recentGIFs = "recentGIFs"
         static let translateSource = "translateSource"
         static let translateTarget = "translateTarget"
         static let googleTranslateKey = "googleTranslateKey"
@@ -180,6 +182,16 @@ enum BloopSettings {
     static var googleTranslateKey: String {
         get { defaults.string(forKey: Key.googleTranslateKey) ?? "" }
         set { defaults.set(newValue.trimmingCharacters(in: .whitespacesAndNewlines), forKey: Key.googleTranslateKey) }
+    }
+    /// GIPHY API key (free from developers.giphy.com).
+    static var giphyKey: String {
+        get { defaults.string(forKey: Key.giphyKey) ?? "" }
+        set { defaults.set(newValue.trimmingCharacters(in: .whitespacesAndNewlines), forKey: Key.giphyKey) }
+    }
+    /// GIFs and stickers you sent recently, newest first.
+    static var recentGIFs: [GIFItem] {
+        get { (try? JSONDecoder().decode([GIFItem].self, from: defaults.data(forKey: Key.recentGIFs) ?? Data())) ?? [] }
+        set { defaults.set(try? JSONEncoder().encode(Array(newValue.prefix(30))), forKey: Key.recentGIFs) }
     }
     /// Words the user typed that weren't in the dictionary, with use counts.
     static var learnedWords: [String: Int] {
