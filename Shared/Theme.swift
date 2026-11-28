@@ -250,13 +250,13 @@ struct ThemeTile: View {
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(selected ? Color.accentColor : Color.primary.opacity(0.12), lineWidth: selected ? 3 : 1)
+                    .strokeBorder(selected ? Color.primary : Color.primary.opacity(0.12), lineWidth: selected ? 3 : 1)
             )
             .overlay(alignment: .topTrailing) {
                 if selected {
                     Image(systemName: "checkmark.circle.fill")
                         .symbolRenderingMode(.palette)
-                        .foregroundStyle(.white, Color.accentColor)
+                        .foregroundStyle(Color(uiColor: .systemBackground), Color.primary)
                         .font(.system(size: 18))
                         .offset(x: 6, y: -6)
                 }

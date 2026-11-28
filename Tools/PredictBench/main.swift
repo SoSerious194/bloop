@@ -148,7 +148,7 @@ struct PredictBench {
         }
         for (name, cs) in sets {
             print("\(name): top-3 next-word accuracy")
-            _ = score("Basic", cs, engine: .basic)
+            _ = score("Bloop", cs, engine: .bloop)
             _ = score("Wikipedia", cs, engine: .wikipedia)
             if aiCount > 0, SystemLanguageModel.default.isAvailable {
                 // Spread the sample across the whole set.

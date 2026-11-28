@@ -1,9 +1,17 @@
 import SwiftUI
 
+/// The groups of keyboard settings. The app shows each on its own page; the keyboard's ⚙︎
+/// panel shows them all in one list.
+enum SettingsTopic: CaseIterable {
+    case appearance, suggestions, textCorrection, glideTyping, keys, clipboard, haptics
+}
+
 /// Gboard-style settings, shared by the companion app and the keyboard's ⚙︎ panel.
 /// Values live in the App Group so both sides see the same thing.
 struct BloopSettingsSections: View {
     typealias K = BloopSettings.Key
+    /// Which groups to show (all of them by default).
+    var topics: [SettingsTopic] = SettingsTopic.allCases
     var onChange: () -> Void = {}
     var onHapticChange: (HapticStrength) -> Void = { _ in }
     /// The system colour wheel only works in the app, not inside the keyboard.
@@ -11,7 +19,7 @@ struct BloopSettingsSections: View {
 
     @AppStorage(K.haptics, store: BloopSettings.defaults) private var haptics = HapticStrength.medium.rawValue
     @AppStorage(K.height, store: BloopSettings.defaults) private var height = KeyboardHeight.normal.rawValue
-    @AppStorage(K.suggestionEngine, store: BloopSettings.defaults) private var suggestionEngine = SuggestionSource.wikipedia.rawValue
+    @AppStorage(K.suggestionEngine, store: BloopSettings.defaults) private var suggestionEngine = SuggestionSource.bloop.rawValue
 
     /// Apple Intelligence is offered only where this device can run it.
     private var engines: [SuggestionSource] {
@@ -19,14 +27,28 @@ struct BloopSettingsSections: View {
     }
 
     private var engineFooter: String {
-        switch SuggestionSource(rawValue: suggestionEngine) ?? .wikipedia {
-        case .basic: "Basic: a small built-in list of common phrases. Lightest and fastest."
-        case .wikipedia: "Wikipedia: a word model built from Simple English Wikipedia, on this device. Fast and offline."
-        case .ai: "Apple Intelligence: reads your whole sentence and adds its best guess to Wikipedia's, on this device. Takes a moment, so Wikipedia's guesses show first."
+        switch SuggestionSource(rawValue: suggestionEngine) ?? .bloop {
+        case .bloop: "Bloop: everyday phrases built into Bloop. Lightest and fastest."
+        case .wikipedia: "Wikipedia: adds a word model built from Simple English Wikipedia, on this device. Better for longer, formal writing."
+        case .ai: "Apple Intelligence: reads your whole sentence and adds its best guess, on this device. Takes a moment, so the instant guesses show first."
         }
     }
 
     var body: some View {
+        ForEach(topics, id: \.self) { topic in
+            switch topic {
+            case .appearance: appearance
+            case .suggestions: suggestions
+            case .textCorrection: textCorrection
+            case .glideTyping: glideTyping
+            case .keys: keys
+            case .clipboard: clipboard
+            case .haptics: hapticsSection
+            }
+        }
+    }
+
+    private var appearance: some View {
         Section {
             ThemeGallery(onChange: onChange)
                 .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 8, trailing: 0))
@@ -39,16 +61,27 @@ struct BloopSettingsSections: View {
         } header: {
             Text("Theme")
         }
+    }
 
+    private var suggestions: some View {
         Section {
             SettingToggle("Show suggestion strip", key: K.suggestionStrip, default: true, onChange: onChange)
             SettingToggle("Next-word suggestions", key: K.nextWord, default: true, onChange: onChange)
-            Picker("Suggestions", selection: $suggestionEngine) {
-                ForEach(engines) { Text($0.label).tag($0.rawValue) }
+            Picker("Suggestions from", selection: $suggestionEngine) {
+                ForEach(engines) { Text($0.menuLabel).tag($0.rawValue) }
             }
             .onChange(of: suggestionEngine) { _, _ in onChange() }
             SettingToggle("Emoji suggestions", subtitle: "Shows an emoji for words like “laugh” or “pizza”",
                           key: K.emojiSuggestions, default: true, onChange: onChange)
+        } header: {
+            Text("Suggestions")
+        } footer: {
+            Text("\(engineFooter) Words you type are learned and suggested in every mode.")
+        }
+    }
+
+    private var textCorrection: some View {
+        Section {
             SettingToggle("Auto-correction", key: K.autocorrect, default: true, onChange: onChange)
             SettingToggle("Auto-capitalization", key: K.autocap, default: true, onChange: onChange)
             SettingToggle("Double-space period", key: K.doubleSpace, default: true, onChange: onChange)
@@ -56,10 +89,10 @@ struct BloopSettingsSections: View {
             SettingToggle("Learn new words", key: K.learnWords, default: true, onChange: onChange)
         } header: {
             Text("Text correction")
-        } footer: {
-            Text("\(engineFooter) Words you type are learned and suggested in every mode.")
         }
+    }
 
+    private var glideTyping: some View {
         Section {
             SettingToggle("Enable glide typing", key: K.swipe, default: true, onChange: onChange)
             SettingToggle("Show gesture trail", key: K.trail, default: true, onChange: onChange)
@@ -71,7 +104,9 @@ struct BloopSettingsSections: View {
         } header: {
             Text("Glide typing")
         }
+    }
 
+    private var keys: some View {
         Section {
             SettingToggle("Number row", key: K.numberRow, default: false, onChange: onChange)
             SettingToggle("Show emoji key", key: K.emojiKey, default: true, onChange: onChange)
@@ -82,9 +117,11 @@ struct BloopSettingsSections: View {
             }
             .onChange(of: height) { _, _ in onChange() }
         } header: {
-            Text("Preferences")
+            Text("Keys")
         }
+    }
 
+    private var clipboard: some View {
         Section {
             SettingToggle("Clipboard history", subtitle: "Unpinned clips are removed after 1 hour",
                           key: K.clipboardHistory, default: true, onChange: onChange)
@@ -97,7 +134,9 @@ struct BloopSettingsSections: View {
         } footer: {
             Text("Bloop only reads what you've copied when you tap \(Image(systemName: "doc.on.clipboard")) or Paste, and keeps it on this iPhone.")
         }
+    }
 
+    private var hapticsSection: some View {
         Section {
             Picker("Haptic strength", selection: $haptics) {
                 ForEach(HapticStrength.allCases) { Text($0.label).tag($0.rawValue) }

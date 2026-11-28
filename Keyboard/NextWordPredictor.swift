@@ -3,7 +3,7 @@ import Foundation
 /// Next-word suggestions shown after you finish a word.
 ///
 /// Combines a small built-in table of common English word pairs, the Wikipedia word model
-/// (unless the Basic engine is chosen) and pairs learned from what you type (stored on-device
+/// (unless the Bloop engine is chosen) and pairs learned from what you type (stored on-device
 /// in the App Group). Learned pairs win as soon as you've used them.
 @MainActor
 final class NextWordPredictor {
@@ -130,7 +130,7 @@ final class NextWordPredictor {
     func predictions(after context: String, limit: Int = 3,
                      engine: SuggestionSource = BloopSettings.suggestionEngine) -> [String] {
         let words = Self.words(in: context)
-        let wiki = engine != .basic ? NGramModel.shared : nil
+        let wiki = engine != .bloop ? NGramModel.shared : nil
         let w = Self.weights
         let seedWeight = wiki == nil ? 1.0 : w.seed
         let atSentenceStart = Self.isSentenceStart(context)
@@ -166,7 +166,7 @@ final class NextWordPredictor {
 
     /// How much each source counts when blending (learned pairs always count 3). Tuned with
     /// Tools/PredictBench --sweep: the built-in chat phrases lead when they have an answer
-    /// (36.8% top-3 on everyday messages vs 35.5% for Basic), Wikipedia fills in the rest
+    /// (36.8% top-3 on everyday messages vs 35.5% for Bloop alone), Wikipedia fills in the rest
     /// (35.0% on held-out Wikipedia text vs 7.9%).
     static var weights = (seed: 1.6, wikiPair: 1.0, wikiWord: 0.5)
 

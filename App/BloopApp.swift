@@ -168,36 +168,170 @@ struct ContentView: View {
     @State private var learnedCount = BloopSettings.learnedWords.count
     @Environment(\.openURL) private var openURL
 
+    @AppStorage(BloopSettings.Key.theme, store: BloopSettings.defaults) private var themeID = KeyboardTheme.systemID
+    @AppStorage(BloopSettings.Key.haptics, store: BloopSettings.defaults) private var haptics = HapticStrength.medium.rawValue
+    @AppStorage(BloopSettings.Key.suggestionEngine, store: BloopSettings.defaults) private var suggestionEngine = SuggestionSource.bloop.rawValue
+
     var body: some View {
         NavigationStack {
-            Form {
-                setupSection
-                Section("Try it") {
-                    TextField("Tap here, then switch to Bloop with the globe key", text: $tryText, axis: .vertical)
-                        .lineLimit(3...6)
+            List {
+                header
+
+                Section {
+                    TextField("Tap here, then switch to Bloop with \(Image(systemName: "globe"))", text: $tryText, axis: .vertical)
+                        .lineLimit(2...5)
                         .focused($tryFocused)
                         .task { focusForDemoIfRequested() }
-                }
-                BloopSettingsSections(onHapticChange: { HapticPreview.play($0) }, allowsCustomColor: true)
-                aiSection
-                TranslateSection()
-                searchSection
-                gifSection
-                Section {
-                    LabeledContent("Learned words", value: "\(learnedCount)")
-                    Button("Forget learned words & predictions", role: .destructive) {
-                        BloopSettings.learnedWords = [:]
-                        BloopSettings.learnedBigrams = [:]
-                        learnedCount = 0
-                    }
                 } header: {
-                    Text("Dictionary")
+                    Text("Try it")
+                }
+
+                Section {
+                    NavigationLink { page("Set up", setupPage) } label: {
+                        SettingsRow("Set up Bloop", icon: "keyboard.badge.ellipsis",
+                                    value: "3 steps")
+                    }
+                }
+
+                Section {
+                    topicLink("Appearance", icon: "paintpalette.fill", value: themeName,
+                              topics: [.appearance])
+                    topicLink("Typing", icon: "character.cursor.ibeam", value: engineName,
+                              topics: [.suggestions, .textCorrection, .glideTyping])
+                    topicLink("Keys", icon: "keyboard.fill", topics: [.keys])
+                    topicLink("Haptics", icon: "hand.tap.fill",
+                              value: HapticStrength(rawValue: haptics)?.label, topics: [.haptics])
+                    topicLink("Clipboard", icon: "doc.on.clipboard.fill", topics: [.clipboard])
+                }
+
+                Section {
+                    NavigationLink { page("Apple Intelligence", aiSection) } label: {
+                        SettingsRow("Apple Intelligence", icon: "sparkles", value: aiStatus)
+                    }
+                    NavigationLink { page("Translate", TranslateSection()) } label: {
+                        SettingsRow("Translate", icon: "translate")
+                    }
+                    NavigationLink { page("Web search", searchSection) } label: {
+                        SettingsRow("Web search", icon: "magnifyingglass",
+                                    value: serpApiKey.isEmpty ? nil : "Google")
+                    }
+                    NavigationLink { page("GIFs", gifSection) } label: {
+                        SettingsRow("GIFs", icon: "photo.stack.fill",
+                                    value: giphyKey.isEmpty ? "Add key" : nil)
+                    }
+                }
+
+                Section {
+                    NavigationLink { page("Dictionary", dictionarySection) } label: {
+                        SettingsRow("Dictionary", icon: "book.closed.fill",
+                                    value: "\(learnedCount) words")
+                    }
                 } footer: {
-                    Text("Words you keep after undoing an autocorrect become swipeable, and the words you type next teach next-word suggestions. Stored only on this iPhone. The keyboard picks up a reset the next time it opens.")
+                    footer
                 }
             }
             .navigationTitle("Bloop")
             .readableWidth()
+        }
+        // Minimal black and white: controls follow the text colour instead of blue/green.
+        .tint(.primary)
+    }
+
+    // MARK: Home pieces
+
+    private var header: some View {
+        Section {
+            HStack(spacing: 14) {
+                Image("Logo")
+                    .resizable()
+                    .frame(width: 60, height: 60)
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .shadow(color: .black.opacity(0.15), radius: 4, y: 2)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Your keyboard, upgraded")
+                        .font(.headline)
+                    Text("Glide typing, AI, search and GIFs, with haptics you can feel.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(.vertical, 4)
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
+        }
+    }
+
+    private var footer: some View {
+        VStack(spacing: 6) {
+            Text("Bloop is free and open source. Made by Hozefa Khety.")
+            Link("View on GitHub", destination: URL(string: "https://github.com/SoSerious194/bloop")!)
+        }
+        .font(.footnote)
+        .frame(maxWidth: .infinity)
+        .multilineTextAlignment(.center)
+        .padding(.top, 24)
+    }
+
+    private var themeName: String {
+        KeyboardTheme.gallery.first { $0.id == themeID }?.name ?? "Auto"
+    }
+
+    private var engineName: String {
+        (SuggestionSource(rawValue: suggestionEngine) ?? .bloop).label
+    }
+
+    private var aiStatus: String {
+        switch AIService.support {
+        case .available: "Ready"
+        case .needsSetup: "Off"
+        case .unsupported: "Not supported"
+        }
+    }
+
+    /// A row that opens one or more groups of keyboard settings on their own page.
+    private func topicLink(_ title: String, icon: String, value: String? = nil,
+                           topics: [SettingsTopic]) -> some View {
+        NavigationLink {
+            Form {
+                BloopSettingsSections(topics: topics, onHapticChange: { HapticPreview.play($0) },
+                                      allowsCustomColor: true)
+            }
+            .navigationTitle(title)
+            .readableWidth()
+        } label: {
+            SettingsRow(title, icon: icon, value: value)
+        }
+    }
+
+    /// A settings page built from app sections.
+    private func page<Content: View>(_ title: String, _ content: Content) -> some View {
+        Form { content }
+            .navigationTitle(title)
+            .readableWidth()
+    }
+
+    private var setupPage: some View {
+        Group {
+            setupSection
+            Section {
+                Label("What you type stays on your iPhone. Text only leaves it when you search, look up GIFs or use Google Translate.",
+                      systemImage: "lock.fill")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var dictionarySection: some View {
+        Section {
+            LabeledContent("Learned words", value: "\(learnedCount)")
+            Button("Forget learned words & predictions", role: .destructive) {
+                BloopSettings.learnedWords = [:]
+                BloopSettings.learnedBigrams = [:]
+                learnedCount = 0
+            }
+        } footer: {
+            Text("Words you keep after undoing an autocorrect become swipeable, and the words you type next teach next-word suggestions. Stored only on this iPhone. The keyboard picks up a reset the next time it opens.")
         }
     }
 
@@ -225,8 +359,6 @@ struct ContentView: View {
             } label: {
                 Label("Open Settings", systemImage: "gear")
             }
-        } header: {
-            Text("Set up")
         }
     }
 
@@ -260,8 +392,6 @@ struct ContentView: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
-        } header: {
-            Text("Apple Intelligence")
         } footer: {
             Text("Tap \(Image(systemName: "sparkles")) on the keyboard to ask anything, or use quick actions (Fix grammar, Rewrite, Shorter…) on what you've typed. Answers come from Apple's on-device model: free, private and offline.")
         }
@@ -273,8 +403,6 @@ struct ContentView: View {
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
             Link("Get a free key at developers.giphy.com", destination: URL(string: "https://developers.giphy.com/dashboard/")!)
-        } header: {
-            Text("GIFs")
         } footer: {
             Text("Tap GIF on the keyboard for trending GIFs, stickers and search. On GIPHY's site, create an app and choose API (not SDK). Tapping a GIF copies it so you can paste it. Powered by GIPHY.")
         }
@@ -289,8 +417,6 @@ struct ContentView: View {
             SecureField("Brave Search API key (optional)", text: $braveKey)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
-        } header: {
-            Text("Web search")
         } footer: {
             Text("With a SerpApi key, web and image search show Google's results (each search uses one of your 250 free monthly searches; repeating a search within an hour is free). Without it, results come from Wikipedia and DuckDuckGo (or Brave with a key), and images from Openverse.")
         }
@@ -399,8 +525,6 @@ struct TranslateSection: View {
             SecureField("Google Cloud Translation API key (optional)", text: $googleKey)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
-        } header: {
-            Text("Translate")
         } footer: {
             Text("Tap the translate button on the keyboard, type in any language, and the translation appears as you type. Offline languages (26) use Apple's translator: free and private once downloaded. Beta languages (Afrikaans, Catalan, Czech, Nepali, Persian, Urdu) use Apple Intelligence on-device. Add a Google Cloud API key to unlock about 50 more, including Tamil, Telugu, Bengali, Marathi, Gujarati, Punjabi, Urdu and Filipino (Google bills your Cloud account and the text goes to Google).")
         }
@@ -443,4 +567,35 @@ private struct ReadableWidth: ViewModifier {
 
 extension View {
     func readableWidth() -> some View { modifier(ReadableWidth()) }
+}
+
+/// A settings row: a monochrome icon tile (black on light, white on dark), a title and an
+/// optional value.
+struct SettingsRow: View {
+    let title: String
+    let icon: String
+    var value: String?
+
+    init(_ title: String, icon: String, value: String? = nil) {
+        self.title = title
+        self.icon = icon
+        self.value = value
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Color(uiColor: .systemBackground))
+                .frame(width: 30, height: 30)
+                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.primary))
+            Text(title)
+            Spacer(minLength: 8)
+            if let value {
+                Text(value)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+        }
+    }
 }

@@ -45,8 +45,8 @@ Bloop isn't on the App Store. You build it from this repo with Xcode and a free 
 - **Glide typing.** The decoder matches your finger's path against each candidate word's ideal path, weighted by frequency from a bundled 70k-word lexicon. One backspace deletes a whole glided word.
 - **Suggestions and next-word predictions** that learn from what you type, on this device only.
 - **Three suggestion engines** to choose from in settings, all on-device:
-  - **Wikipedia** (default): a word model built from Simple English Wikipedia
-  - **Basic**: a small built-in list of common phrases, the lightest option
+  - **Bloop** (default, recommended): everyday phrases built into Bloop, the lightest option
+  - **Wikipedia**: adds a word model built from Simple English Wikipedia
   - **Apple Intelligence**: reads your whole sentence and adds its best guess to Wikipedia's (on supported iPhones)
 - **Autocorrect.** Backspace straight after a correction undoes it and teaches Bloop the word.
 - **Emoji suggestions.** Type "laugh", "pizza" or "party" and the matching emoji appears in the suggestion bar.

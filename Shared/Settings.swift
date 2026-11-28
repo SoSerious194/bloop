@@ -44,21 +44,23 @@ enum AIModelChoice: String, CaseIterable, Identifiable, Sendable {
 
 /// What powers next-word suggestions. Your own typing is learned and used in every mode.
 enum SuggestionSource: String, CaseIterable, Identifiable, Sendable {
-    /// A small built-in table of common phrases.
-    case basic
-    /// A word model built from Simple English Wikipedia (Resources/ngrams.txt).
+    /// Bloop's own engine: a built-in table of everyday phrases. The default.
+    case bloop
+    /// Adds a word model built from Simple English Wikipedia (Resources/ngrams.txt).
     case wikipedia
-    /// Apple Intelligence reads what you've written and guesses the next words.
+    /// Apple Intelligence (on-device) reads what you've written and adds its best guess.
     case ai
 
     var id: String { rawValue }
     var label: String {
         switch self {
-        case .basic: "Basic"
+        case .bloop: "Bloop"
         case .wikipedia: "Wikipedia"
         case .ai: "Apple Intelligence"
         }
     }
+    /// The label in the picker, which marks the recommended choice.
+    var menuLabel: String { self == .bloop ? "Bloop (Recommended)" : label }
 }
 
 enum KeyboardHeight: String, CaseIterable, Identifiable, Sendable {
@@ -170,9 +172,9 @@ enum BloopSettings {
     static var splitKeyboard: Bool { get { bool(Key.splitKeyboard, false) } set { defaults.set(newValue, forKey: Key.splitKeyboard) } }
     static var keyPopups: Bool { get { bool(Key.popups, true) } set { defaults.set(newValue, forKey: Key.popups) } }
     static var longPressSymbols: Bool { get { bool(Key.longPressSymbols, true) } set { defaults.set(newValue, forKey: Key.longPressSymbols) } }
-    /// Wikipedia unless the user picks another engine.
+    /// Bloop's own engine unless the user picks another.
     static var suggestionEngine: SuggestionSource {
-        get { SuggestionSource(rawValue: defaults.string(forKey: Key.suggestionEngine) ?? "") ?? .wikipedia }
+        get { SuggestionSource(rawValue: defaults.string(forKey: Key.suggestionEngine) ?? "") ?? .bloop }
         set { defaults.set(newValue.rawValue, forKey: Key.suggestionEngine) }
     }
     static var keyboardHeight: KeyboardHeight {
