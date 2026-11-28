@@ -29,6 +29,8 @@ struct BloopSettingsSections: View {
         Section {
             SettingToggle("Show suggestion strip", key: K.suggestionStrip, default: true, onChange: onChange)
             SettingToggle("Next-word suggestions", key: K.nextWord, default: true, onChange: onChange)
+            SettingToggle("Emoji suggestions", subtitle: "Shows an emoji for words like “laugh” or “pizza”",
+                          key: K.emojiSuggestions, default: true, onChange: onChange)
             SettingToggle("Auto-correction", key: K.autocorrect, default: true, onChange: onChange)
             SettingToggle("Auto-capitalization", key: K.autocap, default: true, onChange: onChange)
             SettingToggle("Double-space period", key: K.doubleSpace, default: true, onChange: onChange)

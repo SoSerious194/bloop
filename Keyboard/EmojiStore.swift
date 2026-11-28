@@ -111,6 +111,69 @@ final class EmojiStore {
         return scored.sorted { $0.1 > $1.1 }.prefix(limit).map(\.0)
     }
 
+    // MARK: Emoji suggestions (word → emoji)
+
+    /// Everyday words people expect an emoji for, checked before emoji names.
+    private static let curated: [String: String] = [
+        "laugh": "😂", "laughing": "😂", "lol": "😂", "lmao": "🤣", "haha": "😂", "hahaha": "😂", "funny": "😂",
+        "love": "❤️", "loved": "❤️", "heart": "❤️", "happy": "😊", "smile": "😊", "smiling": "😊", "glad": "😊",
+        "sad": "😢", "cry": "😭", "crying": "😭", "upset": "😞", "sorry": "😔", "angry": "😠", "mad": "😡",
+        "cool": "😎", "ok": "👌", "okay": "👌", "yes": "👍", "yeah": "👍", "nice": "👍", "good": "👍",
+        "great": "👏", "awesome": "🙌", "amazing": "🤩", "perfect": "💯", "thanks": "🙏", "thank": "🙏",
+        "please": "🙏", "pray": "🙏", "fire": "🔥", "lit": "🔥", "party": "🎉", "congrats": "🎉",
+        "congratulations": "🎉", "celebrate": "🥳", "birthday": "🎂", "cake": "🎂", "kiss": "😘", "hug": "🤗",
+        "wow": "😮", "omg": "😱", "shocked": "😱", "think": "🤔", "thinking": "🤔", "hmm": "🤔", "sleep": "😴",
+        "sleepy": "😴", "tired": "😴", "sick": "🤒", "cold": "🥶", "hot": "🥵", "money": "💰", "rich": "🤑",
+        "coffee": "☕", "tea": "🍵", "beer": "🍺", "pizza": "🍕", "burger": "🍔", "food": "🍔", "hungry": "🤤",
+        "cat": "🐱", "dog": "🐶", "sun": "☀️", "sunny": "☀️", "rain": "🌧️", "snow": "❄️", "star": "⭐",
+        "music": "🎵", "song": "🎶", "car": "🚗", "home": "🏠", "phone": "📱", "idea": "💡", "clap": "👏",
+        "strong": "💪", "gym": "💪", "workout": "💪", "run": "🏃", "running": "🏃", "football": "⚽",
+        "soccer": "⚽", "cricket": "🏏", "basketball": "🏀", "gift": "🎁", "flower": "🌸", "flowers": "💐",
+        "rose": "🌹", "eyes": "👀", "look": "👀", "skull": "💀", "dead": "💀", "hello": "👋", "hi": "👋",
+        "hey": "👋", "bye": "👋", "wave": "👋", "done": "✅", "check": "✅", "shy": "😳", "wink": "😉",
+        "cute": "🥰", "beautiful": "😍", "pretty": "😍", "wedding": "💍", "baby": "👶", "cool!": "😎",
+        "sweat": "😅", "oops": "😅", "nervous": "😬", "scared": "😨", "angel": "😇", "devil": "😈",
+        "plane": "✈️", "travel": "✈️", "beach": "🏖️", "night": "🌙", "moon": "🌙", "kill": "💀",
+        "crazy": "🤪", "silly": "🤪", "nerd": "🤓", "eat": "🍽️", "drink": "🥤", "win": "🏆", "winner": "🏆",
+    ]
+    /// Words too generic to suggest an emoji for from emoji names alone.
+    private static let stopWords: Set<String> = [
+        "face", "with", "of", "the", "and", "in", "a", "on", "button", "sign", "symbol", "mark", "hand",
+        "person", "man", "woman", "light", "dark", "medium", "skin", "tone", "black", "white", "small", "large",
+        "flag", "keycap", "squared", "arrow", "up", "down", "left", "right", "open", "closed", "for", "to",
+    ]
+
+    private lazy var nameIndex: [String: [String]] = {
+        var index: [String: [String]] = [:]
+        for c in categories where c.id != "Flags" {
+            for item in c.items {
+                for word in item.name.lowercased().split(whereSeparator: { !$0.isLetter }) {
+                    let w = String(word)
+                    guard w.count > 2, !Self.stopWords.contains(w) else { continue }
+                    if index[w]?.contains(item.emoji) != true { index[w, default: []].append(item.emoji) }
+                }
+            }
+        }
+        return index
+    }()
+
+    /// The emoji to suggest for a word ("laugh" → 😂), honouring your skin tone. nil if none fits.
+    func suggestion(for word: String) -> String? {
+        let w = word.lowercased().trimmingCharacters(in: .punctuationCharacters)
+        guard w.count >= 2 else { return nil }
+        if let e = Self.curated[w] {
+            return item(for: e).map { display($0, tone: BloopSettings.emojiSkinTone) } ?? e
+        }
+        // From emoji names: exact word, then simple singular/-ing forms. Your favourites first.
+        let candidates = nameIndex[w] ?? (w.hasSuffix("s") ? nameIndex[String(w.dropLast())] : nil)
+            ?? (w.hasSuffix("ing") ? nameIndex[String(w.dropLast(3))] : nil)
+        guard let candidates, !candidates.isEmpty, candidates.count <= 6 else { return nil }   // too vague otherwise
+        let used = BloopSettings.emojiUsage
+        let best = candidates.max { (used[$0]?.count ?? 0) < (used[$1]?.count ?? 0) } ?? candidates[0]
+        let chosen = (used[best]?.count ?? 0) > 0 ? best : candidates[0]
+        return item(for: chosen).map { display($0, tone: BloopSettings.emojiSkinTone) } ?? chosen
+    }
+
     // MARK: Drawability
 
     private static let emojiFont = CTFontCreateWithName("AppleColorEmoji" as CFString, 20, nil)

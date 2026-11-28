@@ -129,9 +129,11 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         // Instagram…) iOS adds ~16 pt of panel above us; plain text boxes don't, and a keyboard
         // can't tell which (its view, window and containers report identical frames). The bar is
         // tuned for chat apps: ~24 pt above the icons and ~18 pt below (measured on device).
+        // Seamless off: our painted background starts at our own top edge, so spacing is evened
+        // out inside it: a 38 pt bar with the icons 9.5 pt lower gives ~16 pt above and below.
         let seamless = BloopSettings.seamlessBackground
-        model.barHeight = seamless ? 32 : 46
-        model.barLift = 0
+        model.barHeight = seamless ? 32 : 38
+        model.barLift = seamless ? 0 : 9.5
     }
 
     override func traitCollectionDidChange(_ previous: UITraitCollection?) {
@@ -419,6 +421,18 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
 
     private func pick(_ s: Suggestion) {
         Haptics.shared.key()
+        if s.isEmoji {
+            // Keep the word and add the emoji after it: "laugh 😂".
+            if let last = contextBefore.last, !last.isWhitespace { insert(" ") }
+            insert(s.text + " ")
+            EmojiStore.shared.noteUsed(s.text)
+            lastSwipe = nil
+            lastCorrection = nil
+            pendingAutoSpace = false
+            autoSpaceInserted = true
+            refreshAfterEdit()
+            return
+        }
         if let swipe = lastSwipe, contextBefore.hasSuffix(swipe.word) {
             deleteBackward(swipe.word.count)
             insert(s.text)
@@ -445,7 +459,17 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         if let a = others.first { list.append(Suggestion(text: a)) }
         list.append(Suggestion(text: primary, isPrimary: true))
         if others.count > 1 { list.append(Suggestion(text: others[1])) }
-        model.suggestions = list
+        model.suggestions = withEmoji(list, for: primary)
+    }
+
+    /// Puts a matching emoji ("laugh" → 😂) in the right-hand slot, like Gboard.
+    private func withEmoji(_ list: [Suggestion], for word: String) -> [Suggestion] {
+        guard BloopSettings.emojiSuggestions, !isComposing, !word.isEmpty,
+              let emoji = EmojiStore.shared.suggestion(for: word) else { return list }
+        var out = list
+        let chip = Suggestion(text: emoji, isEmoji: true)
+        if out.count >= 3 { out[2] = chip } else { out.append(chip) }
+        return out
     }
 
     private func refreshAfterEdit() {
@@ -460,7 +484,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         } else if lastSwipe == nil {
             let word = currentWord()
             if !word.isEmpty {
-                model.suggestions = engine.suggestions(for: word)
+                model.suggestions = withEmoji(engine.suggestions(for: word), for: word)
             } else if BloopSettings.nextWordSuggestions, !isComposing,
                       // Nothing typed yet → show the toolbar, not guesses.
                       !contextBefore.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
@@ -469,7 +493,9 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
                 let cased = next.map { shouldAutoCapitalize() ? $0.prefix(1).uppercased() + $0.dropFirst() : $0 }
                 // Most likely word in the middle, like the typing suggestions.
                 let ordered = cased.count == 3 ? [cased[1], cased[0], cased[2]] : cased
-                model.suggestions = ordered.map { Suggestion(text: $0, isPrimary: $0 == cased.first) }
+                // After a space, still offer an emoji for the word you just finished.
+                model.suggestions = withEmoji(ordered.map { Suggestion(text: $0, isPrimary: $0 == cased.first) },
+                                              for: NextWordPredictor.words(in: contextBefore).last ?? "")
             } else {
                 model.suggestions = []
             }

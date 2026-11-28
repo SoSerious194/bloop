@@ -1,12 +1,14 @@
 import UIKit
 
 struct Suggestion: Identifiable, Hashable {
-    var id: String { text + (isLiteral ? "\u{1}" : "") }
+    var id: String { text + (isLiteral ? "\u{1}" : "") + (isEmoji ? "\u{2}" : "") }
     let text: String
     /// The middle, bold slot (what space will commit).
     var isPrimary = false
     /// The user's own typed word, shown in quotes when autocorrect would change it.
     var isLiteral = false
+    /// An emoji for the word (tapping adds it after the word).
+    var isEmoji = false
 }
 
 /// Word completions and autocorrect, using iOS's spell checker plus our frequency lexicon.

@@ -146,7 +146,7 @@ struct TopBarView: View {
                     if i > 0 || model.clipboardFresh { divider }
                     Button { model.onSuggestion(s) } label: {
                         Text(s.isLiteral ? "“\(s.text)”" : s.text)
-                            .font(.system(size: 16, weight: s.isPrimary ? .semibold : .regular))
+                            .font(.system(size: s.isEmoji ? 24 : 16, weight: s.isPrimary ? .semibold : .regular))
                             .lineLimit(1)
                             .minimumScaleFactor(0.6)
                             .padding(.horizontal, 2)

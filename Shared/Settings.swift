@@ -70,6 +70,7 @@ enum BloopSettings {
         static let doubleSpace = "doubleSpacePeriod"
         static let autoSpacePunct = "autoSpaceAfterPunctuation"
         static let learnWords = "learnNewWords"
+        static let emojiSuggestions = "emojiSuggestions"
         // Glide typing
         static let swipe = "swipeTyping"
         static let trail = "showGestureTrail"
@@ -118,6 +119,7 @@ enum BloopSettings {
     static var autoCapitalize: Bool { get { bool(Key.autocap, true) } set { defaults.set(newValue, forKey: Key.autocap) } }
     static var doubleSpacePeriod: Bool { get { bool(Key.doubleSpace, true) } set { defaults.set(newValue, forKey: Key.doubleSpace) } }
     static var autoSpaceAfterPunctuation: Bool { get { bool(Key.autoSpacePunct, false) } set { defaults.set(newValue, forKey: Key.autoSpacePunct) } }
+    static var emojiSuggestions: Bool { get { bool(Key.emojiSuggestions, true) } set { defaults.set(newValue, forKey: Key.emojiSuggestions) } }
     static var learnNewWords: Bool { get { bool(Key.learnWords, true) } set { defaults.set(newValue, forKey: Key.learnWords) } }
 
     static var swipeTyping: Bool { get { bool(Key.swipe, true) } set { defaults.set(newValue, forKey: Key.swipe) } }
