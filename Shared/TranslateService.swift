@@ -129,7 +129,10 @@ enum TranslateService {
 
     /// Offline + Beta always; the Google-only ones once you've added a Google key.
     static var available: [TranslateLanguage] {
-        googleEnabled ? languages : languages.filter { $0.engine != .google }
+        if googleEnabled { return languages }
+        // Beta languages are translated by Apple Intelligence, so they need it to be available.
+        let aiReady = AIService.support == .available
+        return languages.filter { $0.engine == .offline || ($0.engine == .beta && aiReady) }
     }
 
     /// Short label for the picker ("Offline" / "Beta"), nil when Google handles everything.

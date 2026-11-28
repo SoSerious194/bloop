@@ -125,6 +125,8 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         keyboard.longPressSymbols = BloopSettings.longPressSymbols
         keyboard.emojiKey = BloopSettings.showEmojiKey
         model.showSuggestionStrip = BloopSettings.showSuggestionStrip
+        // Apple Intelligence features only where this iPhone supports them.
+        model.aiSupport = AIService.support
         // Seamless: in chat apps whose message bar is attached to the keyboard (WhatsApp,
         // Instagram…) iOS adds ~16 pt of panel above us; plain text boxes don't, and a keyboard
         // can't tell which (its view, window and containers report identical frames). The bar is
@@ -1199,6 +1201,19 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     }
 
     private func openAssistant(_ kind: AssistantKind) {
+        if kind == .ask {
+            switch AIService.support {
+            case .available: break
+            case .needsSetup(let reason):
+                model.aiSupport = .needsSetup(reason)
+                Haptics.shared.failure()
+                model.flash(reason)   // e.g. "Turn on Apple Intelligence in Settings…"
+                return
+            case .unsupported:
+                model.aiSupport = .unsupported
+                return
+            }
+        }
         Haptics.shared.modifier()
         aiTask?.cancel()
         model.resetAnswer()

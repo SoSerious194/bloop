@@ -144,7 +144,7 @@ struct BloopApp: App {
         }
         guard ProcessInfo.processInfo.arguments.contains("-aiSelfTest") else { return }
         print("[selftest] model setting:", BloopSettings.aiModel.rawValue,
-              "on-device reason:", AIService.onDeviceUnavailableReason ?? "available")
+              "on-device reason:", AIService.onDeviceUnavailableReason ?? "available", "support:", AIService.support)
         do {
             for try await partial in AIService.stream(.ask("What's the capital of France?")) {
                 print("[selftest] partial:", partial)
@@ -247,12 +247,18 @@ struct ContentView: View {
                     ForEach(AIModelChoice.allCases) { Text($0.label).tag($0.rawValue) }
                 }
             }
-            if let reason = AIService.onDeviceUnavailableReason {
-                Label(reason, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.orange)
-            } else {
+            switch AIService.support {
+            case .available:
                 Label("Apple Intelligence is ready", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                NavigationLink("Test a question") { AskTestView() }
+            case .needsSetup(let reason):
+                Label(reason, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.orange)
+            case .unsupported:
+                Label("This iPhone doesn't support Apple Intelligence, so Bloop's AI features (Ask, quick actions and Beta translate languages) are hidden. Everything else works.",
+                      systemImage: "info.circle")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
             }
-            NavigationLink("Test a question") { AskTestView() }
         } header: {
             Text("Apple Intelligence")
         } footer: {

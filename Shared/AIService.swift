@@ -31,6 +31,23 @@ enum AIService {
     reply, caption), output only that text.
     """
 
+    enum Support: Equatable {
+        /// Apple Intelligence is on and the model is ready.
+        case available
+        /// This iPhone supports it, but it's turned off or still downloading (the reason says which).
+        case needsSetup(String)
+        /// This iPhone can't run Apple Intelligence: AI features are hidden.
+        case unsupported
+    }
+
+    static var support: Support {
+        switch SystemLanguageModel.default.availability {
+        case .available: return .available
+        case .unavailable(.deviceNotEligible): return .unsupported
+        default: return .needsSetup(onDeviceUnavailableReason ?? "Apple Intelligence isn't available right now.")
+        }
+    }
+
     /// Human-readable reason the on-device model can't run, or nil if it can.
     static var onDeviceUnavailableReason: String? {
         switch SystemLanguageModel.default.availability {

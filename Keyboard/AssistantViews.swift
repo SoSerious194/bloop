@@ -84,7 +84,9 @@ struct TopBarView: View {
     private var suggestionRow: some View {
         let layout = barLayout
         return HStack(spacing: 0) {
-            toolbarIcon("sparkles", label: "Ask AI", compact: layout == .typing, highlighted: true) { model.onOpen(.ask) }
+            if model.aiSupport != .unsupported {
+                toolbarIcon("sparkles", label: "Ask AI", compact: layout == .typing, highlighted: true) { model.onOpen(.ask) }
+            }
             if layout == .typing {
                 suggestionsContent
                     .frame(maxWidth: .infinity, maxHeight: .infinity)

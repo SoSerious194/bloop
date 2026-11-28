@@ -157,6 +157,8 @@ final class AssistantModel {
     var skinTone = 0
     var hasFullAccess = true
     var aiUnavailableReason: String?
+    /// Whether this iPhone can run Apple Intelligence (AI features hide when it can't).
+    var aiSupport: AIService.Support = .available
     var theme: KeyboardTheme = .light
     /// Short confirmation toast ("Copied").
     var flashMessage: String?
