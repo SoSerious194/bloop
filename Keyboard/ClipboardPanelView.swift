@@ -26,7 +26,7 @@ struct ClipboardPanelView: View {
             .padding(10)
         }
         .foregroundStyle(t.swiftUIText)
-        .background(t.swiftUIBackground)
+        .background(Color.clear)
     }
 
     private var empty: some View {

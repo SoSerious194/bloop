@@ -82,6 +82,8 @@ enum BloopSettings {
         static let popups = "keyPopups"
         static let longPressSymbols = "longPressSymbols"
         static let height = "keyboardHeight"
+        static let theme = "themeID"
+        static let keyBorders = "keyBorders"
         static let haptics = "hapticStrength"
         // AI & search
         static let model = "aiModel"
@@ -116,6 +118,12 @@ enum BloopSettings {
     static var swipeHapticTicks: Bool { get { bool(Key.swipeTicks, true) } set { defaults.set(newValue, forKey: Key.swipeTicks) } }
 
     static var numberRow: Bool { get { bool(Key.numberRow, false) } set { defaults.set(newValue, forKey: Key.numberRow) } }
+    static var themeID: String {
+        get { defaults.string(forKey: Key.theme) ?? "system" }
+        set { defaults.set(newValue, forKey: Key.theme) }
+    }
+    /// Gboard's "Key borders": off draws flat keys with no background.
+    static var keyBorders: Bool { get { bool(Key.keyBorders, true) } set { defaults.set(newValue, forKey: Key.keyBorders) } }
     static var showEmojiKey: Bool { get { bool(Key.emojiKey, true) } set { defaults.set(newValue, forKey: Key.emojiKey) } }
     static var keyPopups: Bool { get { bool(Key.popups, true) } set { defaults.set(newValue, forKey: Key.popups) } }
     static var longPressSymbols: Bool { get { bool(Key.longPressSymbols, true) } set { defaults.set(newValue, forKey: Key.longPressSymbols) } }

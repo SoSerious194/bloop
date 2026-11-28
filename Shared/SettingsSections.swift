@@ -12,6 +12,14 @@ struct BloopSettingsSections: View {
 
     var body: some View {
         Section {
+            ThemeGallery(onChange: onChange)
+                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 8, trailing: 0))
+            SettingToggle("Key borders", key: K.keyBorders, default: true, onChange: onChange)
+        } header: {
+            Text("Theme")
+        }
+
+        Section {
             SettingToggle("Show suggestion strip", key: K.suggestionStrip, default: true, onChange: onChange)
             SettingToggle("Next-word suggestions", key: K.nextWord, default: true, onChange: onChange)
             SettingToggle("Auto-correction", key: K.autocorrect, default: true, onChange: onChange)
@@ -81,6 +89,37 @@ struct BloopSettingsSections: View {
         }
     }
 }
+
+/// Horizontal strip of Gboard-style theme previews.
+private struct ThemeGallery: View {
+    let onChange: () -> Void
+    @AppStorage(TactileKeys.theme, store: BloopSettings.defaults) private var themeID = KeyboardTheme.systemID
+    @AppStorage(TactileKeys.keyBorders, store: BloopSettings.defaults) private var keyBorders = true
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 12) {
+                    ForEach(KeyboardTheme.gallery) { theme in
+                        ThemeTile(theme: theme, selected: theme.id == themeID, keyBorders: keyBorders)
+                            .id(theme.id)
+                            .onTapGesture {
+                                guard themeID != theme.id else { return }
+                                themeID = theme.id
+                                UISelectionFeedbackGenerator().selectionChanged()
+                                onChange()
+                            }
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 4)
+            }
+            .onAppear { proxy.scrollTo(themeID, anchor: .center) }
+        }
+    }
+}
+
+private typealias TactileKeys = BloopSettings.Key
 
 private struct SettingToggle: View {
     let title: String

@@ -32,7 +32,7 @@ struct EmojiPanelView: View {
             tabBar
         }
         .foregroundStyle(t.swiftUIText)
-        .background(t.swiftUIBackground)
+        .background(Color.clear)
     }
 
     // MARK: Grid

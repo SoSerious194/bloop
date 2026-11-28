@@ -31,6 +31,8 @@ final class KeyboardView: UIView {
     var returnIsPrimary = false { didSet { if returnIsPrimary != oldValue { restyle() } } }
     var spaceLabel = "Bloop" { didSet { if spaceLabel != oldValue { restyle() } } }
     var theme: KeyboardTheme = .light { didSet { restyle() } }
+    /// Gboard's "Key borders"; off = flat keys with no background.
+    var keyBorders = true { didSet { if keyBorders != oldValue { restyle() } } }
     var swipeEnabled = true
     var popupsEnabled = true
     var showTrail = true
@@ -122,6 +124,7 @@ final class KeyboardView: UIView {
 
     private func restyle() {
         for node in rows.flatMap({ $0 }) {
+            node.cap.borders = keyBorders
             node.cap.configure(node.spec, theme: theme, returnPrimary: returnIsPrimary,
                                spaceLabel: spaceLabel, showHint: page == .letters)
         }
@@ -431,6 +434,7 @@ final class KeyCapView: UIView {
     private var spec: KeySpec?
     private var isSpecialStyle = false
     private var isPrimary = false
+    var borders = true
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -455,6 +459,7 @@ final class KeyCapView: UIView {
         isPrimary = spec.action == .ret && returnPrimary
         isSpecialStyle = spec.isSpecial
         layer.shadowColor = theme.shadow.cgColor
+        layer.shadowOpacity = borders && !isPrimary ? 0.35 : 0
         label.textColor = isPrimary ? .white : theme.text
         icon.tintColor = isPrimary ? .white : theme.text
         hint.textColor = theme.secondaryText
@@ -493,7 +498,10 @@ final class KeyCapView: UIView {
 
     func setPressed(_ pressed: Bool, theme: KeyboardTheme, showColorChange: Bool) {
         let bg: UIColor
-        if isPrimary {
+        if !borders && !isPrimary {
+            // Flat keys: only a soft highlight while pressed.
+            bg = pressed && (showColorChange || isSpecialStyle) ? theme.keyPressed.withAlphaComponent(0.6) : .clear
+        } else if isPrimary {
             bg = pressed ? theme.accent.withAlphaComponent(0.75) : theme.accent
         } else if isSpecialStyle {
             bg = pressed ? theme.specialPressed : theme.special

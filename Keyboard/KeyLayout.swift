@@ -116,7 +116,7 @@ enum KeyLayout {
         case .symbols:
             return [
                 chars(["[", "]", "{", "}", "#", "%", "^", "*", "+", "="]),
-                chars(["_", "\\", "|", "~", "<", ">", "€", "£", "¥", "•"]),
+                chars(["_", "\\", "|", "~", "<", ">", "€", "£", "₹", "•"]),
                 [KeySpec(action: .page(.numbers), label: "123", width: 1.5)]
                     + chars([".", ",", "?", "!", "'"]).map { var k = $0; k.width = 1.4; return k } + [backspace],
                 bottom,

@@ -27,7 +27,7 @@ struct TopBarView: View {
         }
         .foregroundStyle(t.swiftUIText)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(t.swiftUIBackground)
+        .background(Color.clear)
     }
 
     private var suggestionRow: some View {
@@ -295,7 +295,7 @@ struct AssistantPanelView: View {
                                     onHapticChange: { _ in Haptics.shared.key() })
         }
         .scrollContentBackground(.hidden)
-        .background(model.theme.swiftUIBackground)
+        .background(Color.clear)
         .environment(\.colorScheme, model.theme.isDark ? .dark : .light)
         .tint(model.theme.swiftUIAccent)
     }
@@ -318,7 +318,7 @@ struct AssistantPanelView: View {
             }
         }
         .foregroundStyle(t.swiftUIText)
-        .background(t.swiftUIBackground)
+        .background(Color.clear)
         .overlay(alignment: .bottom) {
             if let msg = model.flashMessage {
                 Text(msg)

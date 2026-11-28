@@ -9,6 +9,8 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     private var heightConstraint: NSLayoutConstraint!
     private var topBarHeight: NSLayoutConstraint!
     private let engine = SuggestionEngine()
+    /// Theme background (solid or gradient) behind the top bar, keys and panels.
+    private let backgroundLayer = CAGradientLayer()
 
     // Typing state
     private var shift: ShiftState = .on
@@ -39,6 +41,9 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         super.viewDidLoad()
         DispatchQueue.global(qos: .userInitiated).async { Lexicon.shared.loadIfNeeded() }
 
+        backgroundLayer.startPoint = CGPoint(x: 0, y: 0)
+        backgroundLayer.endPoint = CGPoint(x: 1, y: 1)
+        view.layer.insertSublayer(backgroundLayer, at: 0)
         keyboard.delegate = self
         keyboard.translatesAutoresizingMaskIntoConstraints = false
 
@@ -86,6 +91,14 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         refreshAppearance()
         refreshAfterEdit()
         updateLayout()
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        backgroundLayer.frame = view.bounds
+        CATransaction.commit()
     }
 
     override func viewWillDisappear(_ animated: Bool) {
@@ -461,12 +474,18 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
 
     private func refreshAppearance() {
         let dark = proxy.keyboardAppearance == .dark || traitCollection.userInterfaceStyle == .dark
-        let theme: KeyboardTheme = dark ? .dark : .light
-        if keyboard.theme.isDark != theme.isDark || model.theme.isDark != theme.isDark {
+        let theme = KeyboardTheme.resolve(BloopSettings.themeID, systemDark: dark)
+        if keyboard.theme.id != theme.id || model.theme.id != theme.id {
             keyboard.theme = theme
             model.theme = theme
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            backgroundLayer.colors = (theme.backgroundColors.count > 1 ? theme.backgroundColors
+                                      : theme.backgroundColors + theme.backgroundColors).map(\.cgColor)
+            CATransaction.commit()
         }
         view.backgroundColor = theme.background
+        keyboard.keyBorders = BloopSettings.keyBorders
         keyboard.needsGlobe = needsInputModeSwitchKey
         if let kind = model.kind, isComposing {
             keyboard.returnLabel = kind == .ask ? "Ask" : kind == .emoji ? "Done" : "Search"
@@ -576,6 +595,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         model.onSettingsChanged = { [weak self] in
             guard let self else { return }
             applySettings()
+            refreshAppearance()
             updateLayout()
         }
         model.onInsert = { [weak self] in self?.insertAnswer($0, replacing: false) }
