@@ -66,6 +66,10 @@ struct BloopSettingsSections: View {
                 ForEach(HapticStrength.allCases) { Text($0.label).tag($0.rawValue) }
             }
             .pickerStyle(.segmented)
+            .labelsHidden()
+            // The segmented control is the row: no card behind it, no extra insets.
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
             .onChange(of: haptics) { _, new in
                 onChange()
                 onHapticChange(HapticStrength(rawValue: new) ?? .medium)
