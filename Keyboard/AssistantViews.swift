@@ -729,7 +729,7 @@ struct AssistantPanelView: View {
             ForEach(model.results) { r in resultRow(r) }
             if let url = WebSearch.browserURL(for: model.query) {
                 Button { model.onOpenURL(url) } label: {
-                    Label("Copy link to full results", systemImage: "link")
+                    Label("Copy Google search link", systemImage: "link")
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(model.theme.swiftUIAccent)
                 }
@@ -775,6 +775,15 @@ struct AssistantPanelView: View {
                 .foregroundStyle(model.theme.swiftUISecondary)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 6) {
                 ForEach(model.imageResults) { img in imageCell(img) }
+            }
+            if let url = WebSearch.browserURL(for: model.query, images: true) {
+                Button { model.onOpenURL(url) } label: {
+                    Label("Copy Google Images link", systemImage: "link")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(model.theme.swiftUIAccent)
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 4)
             }
         }
     }

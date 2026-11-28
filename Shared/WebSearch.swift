@@ -43,10 +43,10 @@ enum WebSearch {
         return Array(merged.prefix(8))
     }
 
-    /// A URL that opens the full search in a browser.
-    static func browserURL(for query: String) -> URL? {
-        var c = URLComponents(string: "https://duckduckgo.com/")
-        c?.queryItems = [URLQueryItem(name: "q", value: query)]
+    /// Google search for the query (copied for pasting into Safari; keyboards can't open links).
+    static func browserURL(for query: String, images: Bool = false) -> URL? {
+        var c = URLComponents(string: "https://www.google.com/search")
+        c?.queryItems = [URLQueryItem(name: "q", value: query)] + (images ? [URLQueryItem(name: "udm", value: "2")] : [])
         return c?.url
     }
 
