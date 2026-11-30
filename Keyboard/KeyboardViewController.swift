@@ -414,9 +414,29 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
             insert(fix + trailing)
             lastCorrection = (word, fix, trailing)
         } else {
+            noteTypedWord(word)
             insert(trailing)
             lastCorrection = nil
         }
+    }
+
+    /// Gboard-style learning: a word typed and left as it is, that neither the dictionary nor
+    /// the spell checker knows and autocorrect has no fix for, is learned once typed twice.
+    /// (Picking the quoted word in the bar or undoing a correction still learns it at once.)
+    private func noteTypedWord(_ word: String) {
+        guard BloopSettings.learnNewWords, word.count >= 2,
+              word.allSatisfy({ $0.isASCII && ($0.isLetter || $0 == "'") }) else { return }
+        switch proxy.keyboardType ?? .default {
+        case .URL, .emailAddress, .numbersAndPunctuation, .decimalPad, .numberPad, .phonePad, .namePhonePad: return
+        default: break
+        }
+        // A capital at the start of a sentence came from auto-capitalisation: it doesn't say
+        // how the word is normally written, so wait for a use that does.
+        let before = contextBefore.dropLast(word.count).trimmingCharacters(in: .whitespaces)
+        let startsSentence = before.isEmpty || ".!?\n".contains(before.last!)
+        if startsSentence, word.first!.isUppercase, String(word.dropFirst()) == word.dropFirst().lowercased() { return }
+        guard !suggester.isKnown(word), suggester.autocorrection(for: word) == nil else { return }
+        Lexicon.shared.noteTyped(word)
     }
 
     private func backspace() {

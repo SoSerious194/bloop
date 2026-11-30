@@ -17,6 +17,11 @@ final class Lexicon: @unchecked Sendable {
     private var index: [String: Int] = [:]          // letters-only lowercase key → entry
     private var buckets: [Int: [Int32]] = [:]        // first*26+last → entries
     private(set) var isLoaded = false
+    /// Exact spellings the person typed and kept ("ferrari" stays lower case if they chose that).
+    private var learned: Set<String> = []
+    private var learnedChanges = 0
+    /// Goes up whenever a word is learned, so cached suggestions can be dropped.
+    var learnedVersion: Int { lock.lock(); defer { lock.unlock() }; return learnedChanges }
 
     /// Loads the bundled lexicon once (safe to call repeatedly / from any thread).
     func loadIfNeeded(bundle: Bundle = .main) {
@@ -28,6 +33,7 @@ final class Lexicon: @unchecked Sendable {
         }
         for (word, count) in BloopSettings.learnedWords {
             insert(word: word, score: Self.learnedScore(count))
+            learned.insert(word)
         }
         isLoaded = true
     }
@@ -102,6 +108,48 @@ final class Lexicon: @unchecked Sendable {
             learned = learned.filter { $0.value > 1 }
         }
         BloopSettings.learnedWords = learned
-        lock.lock(); insert(word: k, score: Self.learnedScore(learned[k] ?? 1)); lock.unlock()
+        lock.lock()
+        insert(word: k, score: Self.learnedScore(learned[k] ?? 1))
+        self.learned.insert(k)
+        learnedChanges += 1
+        lock.unlock()
+    }
+
+    /// How many times a new word has to be typed before it's learned: once is often a typo.
+    static let usesToLearn = 2
+
+    /// Gboard-style learning while typing: counts a word that was typed and left as it was,
+    /// and learns it from the second time on.
+    func noteTyped(_ word: String) {
+        guard word.count >= 2, word.count <= 24 else { return }
+        var seen = BloopSettings.typedWords
+        let uses = (seen[word] ?? 0) + 1
+        if uses >= Self.usesToLearn {
+            seen[word] = nil
+            BloopSettings.typedWords = seen
+            learn(word)
+            return
+        }
+        if seen.count >= 500 { seen.removeAll() }   // one-off words, mostly typos
+        seen[word] = uses
+        BloopSettings.typedWords = seen
+    }
+
+    /// Learned words that start with `prefix` (any case), most used first.
+    func learnedWords(startingWith prefix: String, limit: Int = 2) -> [String] {
+        let p = prefix.lowercased()
+        lock.lock(); defer { lock.unlock() }
+        var found: [(word: String, score: Float)] = []
+        for w in learned where w.count > p.count && w.lowercased().hasPrefix(p) {
+            if let i = index[Self.key(w)] { found.append((w, entries[i].score)) }
+        }
+        found.sort { a, b in a.score != b.score ? a.score > b.score : a.word < b.word }
+        return found.prefix(limit).map(\.word)
+    }
+
+    /// True when the person has typed and kept exactly this spelling before.
+    func hasLearned(_ word: String) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        return learned.contains(word)
     }
 }

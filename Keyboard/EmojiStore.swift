@@ -6,6 +6,8 @@ struct EmojiItem: Hashable {
     let name: String
     /// Skin-tone variants, light → dark (empty when the emoji has none).
     let variants: [String]
+    /// Identity of this emoji's copy in the "Most used" section (see EmojiPanelView's grid).
+    var recentID: String { "recent:" + emoji }
 }
 
 struct EmojiCategory: Identifiable {

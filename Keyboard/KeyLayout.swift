@@ -53,7 +53,7 @@ enum KeyLayout {
         var numberRow = false
         /// Numbers/symbols on long-press (and their hints) for letter keys.
         var longPressSymbols = true
-        /// Gboard-style emoji key next to the comma.
+        /// Emoji key between the comma and the space bar.
         var emojiKey = true
         /// Wide keyboards (iPad, iPhone Duo unfolded) get a key that splits the letters.
         var splitKey = false
@@ -89,11 +89,11 @@ enum KeyLayout {
         case .letters: bottom.append(KeySpec(action: .page(.numbers), label: "?123", width: 1.4))
         case .numbers, .symbols: bottom.append(KeySpec(action: .page(.letters), label: "ABC", width: 1.4))
         }
+        bottom.append(KeySpec(action: .char(","), label: ",", alternates: [";", ":", "…"]))
         if o.emojiKey { bottom.append(KeySpec(action: .emoji, symbol: "face.smiling")) }
         if o.splitKey {
             bottom.append(KeySpec(action: .split, symbol: o.split ? "rectangle.split.2x1.fill" : "rectangle.split.2x1"))
         }
-        bottom.append(KeySpec(action: .char(","), label: ",", alternates: [";", ":", "…"]))
         if needsGlobe { bottom.append(KeySpec(action: .globe, symbol: "globe", width: 1.1)) }
         let fixed: CGFloat = 1.4 + 1 + 1 + 1.7 + (needsGlobe ? 1.1 : 0) + (o.emojiKey ? 1 : 0) + (o.splitKey ? 1 : 0)
         bottom.append(KeySpec(action: .space, label: "", width: 10 - fixed))

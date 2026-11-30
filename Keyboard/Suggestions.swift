@@ -50,6 +50,9 @@ final class SuggestionWorker {
 
     /// What space should turn `word` into (usually remembered from the suggestion bar).
     func autocorrection(for word: String) -> String? { engine.autocorrection(for: word) }
+
+    /// True when the dictionary or the spell checker has `word`.
+    func isKnown(_ word: String) -> Bool { engine.isKnown(word) }
 }
 
 /// Word completions and autocorrect, using iOS's spell checker plus our frequency lexicon.
@@ -75,48 +78,156 @@ final class SuggestionEngine {
     /// times, and space asks again.
     private var knownMemo: [String: Bool] = [:]
     private var correctionMemo: [String: String?] = [:]
+    private var properMemo: [String: String?] = [:]
+    private var guessMemo: [String: [String]] = [:]
+    private var completionMemo: [String: [Completion]] = [:]
+    private var learnedVersion = 0
 
-    func isKnown(_ word: String) -> Bool {
-        if Lexicon.shared.score(of: word) != nil { return true }
-        if let k = knownMemo[word] { return k }
-        let known = checkerKnows(word)
-        if knownMemo.count > 300 { knownMemo.removeAll() }
-        knownMemo[word] = known
-        return known
+    /// A newly learned word changes completions and corrections: it belongs in the bar
+    /// straight away, and words near it are no longer "fixed" the old way.
+    private func dropStaleAnswers() {
+        let version = Lexicon.shared.learnedVersion
+        guard version != learnedVersion else { return }
+        learnedVersion = version
+        completionMemo.removeAll()
+        correctionMemo.removeAll()
     }
 
+    private struct Completion {
+        let text: String
+        /// Lexicon-style score (higher = more common).
+        let score: Float
+    }
+    /// Score for a name the spell checker completes to that our lexicon doesn't list
+    /// ("January", "Paris"): it only offers fairly common ones, so count it as a common word.
+    private static let nameScore: Float = 4
+
+    func isKnown(_ word: String) -> Bool {
+        Lexicon.shared.score(of: word) != nil || checkerKnows(word)
+    }
+
+    /// The spell checker's own verdict, exactly as typed: it accepts "Ferrari" but not "ferrari".
     private func checkerKnows(_ word: String) -> Bool {
+        if let k = knownMemo[word] { return k }
         let ns = word as NSString
         let r = checker.rangeOfMisspelledWord(in: word, range: NSRange(location: 0, length: ns.length),
                                               startingAt: 0, wrap: false, language: language)
+        if knownMemo.count > 300 { knownMemo.removeAll() }
+        knownMemo[word] = r.location == NSNotFound
         return r.location == NSNotFound
     }
 
-    /// Common words that start with `word`, most frequent first (the word itself excluded).
-    private func completions(for word: String, limit: Int = 3) -> [String] {
+    private func guesses(for word: String) -> [String] {
+        if let hit = guessMemo[word] { return hit }
         let ns = word as NSString
-        let raw = checker.completions(forPartialWordRange: NSRange(location: 0, length: ns.length),
-                                      in: word, language: language) ?? []
-        let lower = word.lowercased()
-        var seen = Set<String>()
-        // The spell checker's order is already frequency-based; keep only real, common-ish words.
-        return raw.filter { c in
-            let k = c.lowercased()
-            guard k != lower, !c.contains(" "), seen.insert(k).inserted else { return false }
-            return (Lexicon.shared.score(of: c) ?? -9) > -2
+        let found = checker.guesses(forWordRange: NSRange(location: 0, length: ns.length), in: word, language: language) ?? []
+        if guessMemo.count > 300 { guessMemo.removeAll() }
+        guessMemo[word] = found
+        return found
+    }
+
+    /// Another likely word for a slot the completions left empty, so the bar keeps three
+    /// suggestions: the spell checker's next guess that is a common word or a name.
+    private func filler(for word: String, besides used: [String]) -> [Suggestion] {
+        let taken = Set(used.map { $0.lowercased() })
+        let guess = guesses(for: word).first { g in
+            guard g.allSatisfy({ $0.isLetter || $0 == "'" }), !taken.contains(g.lowercased()) else { return false }
+            return Lexicon.shared.score(of: g).map { $0 > -2 } ?? (g != g.lowercased())
         }
-        .prefix(limit)
-        .map { matchCase($0, like: word, isContraction: false) }
+        return guess.map { [Suggestion(text: matchCase($0, like: word, isContraction: false))] } ?? []
+    }
+
+    private func checkerCompletions(for word: String) -> [String] {
+        let ns = word as NSString
+        return checker.completions(forPartialWordRange: NSRange(location: 0, length: ns.length),
+                                   in: word, language: language) ?? []
+    }
+
+    /// The capitalised spelling of a name typed in lower case ("ferrari" → "Ferrari",
+    /// "iphone" → "iPhone"), or nil when `word` is fine as typed.
+    private func properForm(of word: String) -> String? {
+        guard word.count >= 2, word.count <= 30, word == word.lowercased(),
+              word.allSatisfy({ $0.isLetter || $0 == "'" }) else { return nil }
+        // An ordinary lower-case word, or a spelling the person chose to keep: leave it.
+        if Lexicon.shared.canonical(word) == word || Lexicon.shared.hasLearned(word) { return nil }
+        if let hit = properMemo[word] { return hit }
+        // The spell checker rejects the lower-case spelling and offers the same letters capitalised.
+        let proper = checkerKnows(word) ? nil : guesses(for: word).first { $0 != word && $0.lowercased() == word }
+        if properMemo.count > 300 { properMemo.removeAll() }
+        properMemo[word] = .some(proper)
+        return proper
+    }
+
+    /// `properForm`, unless a short word is more likely the start of a common one
+    /// ("jan" → January, not the name Jan).
+    private func nameCorrection(for word: String) -> String? {
+        guard let proper = properForm(of: word) else { return nil }
+        return word.count <= 3 && looksUnfinished(word) ? nil : proper
+    }
+
+    /// Common words and names that start with `word`, most frequent first (the word itself
+    /// excluded), in the case they should be inserted in.
+    private func rankedCompletions(for word: String) -> [Completion] {
+        dropStaleAnswers()
+        if let hit = completionMemo[word] { return hit }
+        let lower = word.lowercased()
+        let typedLower = word.first?.isLowercase == true
+        let plain = checkerCompletions(for: word)
+        // The spell checker only completes to names ("lon" → London) from a capitalised
+        // prefix; that list has the ordinary words too, in the same frequency order.
+        let capitalised = typedLower ? checkerCompletions(for: word.prefix(1).uppercased() + word.dropFirst()) : []
+        var plainForm: [String: String] = [:]
+        for c in plain where plainForm[c.lowercased()] == nil { plainForm[c.lowercased()] = c }
+
+        var seen = Set<String>()
+        var out: [Completion] = []
+        // The person's own words (Gboard-style): names and slang no dictionary has.
+        var own: [Completion] = []
+        if word.count >= 2 {
+            for w in Lexicon.shared.learnedWords(startingWith: word) where seen.insert(w.lowercased()).inserted {
+                own.append(Completion(text: matchCase(w, like: word, isContraction: false),
+                                      score: Lexicon.shared.score(of: w) ?? Self.nameScore))
+            }
+        }
+        // The spell checker's order is already frequency-based; keep only real, common-ish words.
+        for c in capitalised + plain {
+            let k = c.lowercased()
+            guard k != lower, !c.contains(" "), seen.insert(k).inserted else { continue }
+            let score = Lexicon.shared.score(of: k)
+            // A name: only ever offered with a capital, and not a word in lower case.
+            let isName = c != k && plainForm[k] != k && Lexicon.shared.canonical(k) != k && !checkerKnows(k)
+            if isName {
+                guard score ?? Self.nameScore > -2 else { continue }
+                out.append(Completion(text: matchCase(c, like: word, isContraction: false), score: score ?? Self.nameScore))
+            } else {
+                guard let score, score > -2 else { continue }
+                let text = plainForm[k] ?? (typedLower ? k : c)
+                out.append(Completion(text: matchCase(text, like: word, isContraction: false), score: score))
+            }
+            if out.count == 3 { break }
+        }
+        // They come first once three letters narrow it down; after two letters the most
+        // common word still leads ("hu" → hurry, then your Huzefa).
+        out.insert(contentsOf: own, at: word.count >= 3 ? 0 : min(1, out.count))
+        out = Array(out.prefix(3))
+        if completionMemo.count > 300 { completionMemo.removeAll() }
+        completionMemo[word] = out
+        return out
+    }
+
+    private func completions(for word: String, limit: Int = 3) -> [String] {
+        rankedCompletions(for: word).prefix(limit).map(\.text)
     }
 
     /// True when `word` is most likely the start of a longer common word ("hel" → hello/help).
     private func looksUnfinished(_ word: String) -> Bool {
-        guard !isKnown(word), let best = completions(for: word, limit: 1).first else { return false }
-        return (Lexicon.shared.score(of: best) ?? -9) >= 4
+        guard !isKnown(word), let best = rankedCompletions(for: word).first else { return false }
+        return best.score >= 4
     }
 
     /// What space/punctuation should turn `word` into, or nil to leave it alone.
     func autocorrection(for word: String) -> String? {
+        dropStaleAnswers()
         // A remembered fix no longer applies once the word is learned (backspace undid it).
         if let hit = correctionMemo[word], hit == nil || Lexicon.shared.score(of: word) == nil { return hit }
         let fix = workOutCorrection(for: word)
@@ -131,11 +242,10 @@ final class SuggestionEngine {
         if let c = contractions[lower], !ambiguous.contains(lower) {
             return matchCase(c, like: word, isContraction: true)
         }
+        if let name = nameCorrection(for: word) { return name }
         guard word.count >= 2, !isKnown(word), word.allSatisfy({ $0.isLetter || $0 == "'" }) else { return nil }
-        let ns = word as NSString
-        let guesses = checker.guesses(forWordRange: NSRange(location: 0, length: ns.length), in: word, language: language) ?? []
         // Prefer the most common of the spell checker's top guesses.
-        let ranked = guesses.prefix(4).compactMap { g -> (String, Float)? in
+        let ranked = guesses(for: word).prefix(4).compactMap { g -> (String, Float)? in
             guard !g.contains(" "), let s = Lexicon.shared.score(of: g) else { return nil }
             return (g, s)
         }.sorted { $0.1 > $1.1 }
@@ -152,22 +262,22 @@ final class SuggestionEngine {
         let done = completions(for: word)
 
         // Still typing a word: finish it (Gboard-style) — best completion in the middle.
-        if !known, looksUnfinished(word) {
+        // A finished name comes first: "paris" is Paris, not the start of "parish".
+        if !known, nameCorrection(for: word) == nil, looksUnfinished(word) {
             return [Suggestion(text: word, isLiteral: true), Suggestion(text: done[0], isPrimary: true)]
-                + done.dropFirst().prefix(1).map { Suggestion(text: $0) }
+                + (done.count > 1 ? [Suggestion(text: done[1])] : filler(for: word, besides: [word, done[0]]))
         }
 
         if let correction = autocorrection(for: word) {
             let extra = done.first { $0.lowercased() != correction.lowercased() }
             return [Suggestion(text: word, isLiteral: true), Suggestion(text: correction, isPrimary: true)]
-                + (extra.map { [Suggestion(text: $0)] } ?? [])
+                + (extra.map { [Suggestion(text: $0)] } ?? filler(for: word, besides: [word, correction]))
         }
 
         var pool = done
         if pool.count < 2 {
-            let ns = word as NSString
-            let guesses = checker.guesses(forWordRange: NSRange(location: 0, length: ns.length), in: word, language: language) ?? []
-            for g in guesses where !g.contains(" ") && g.lowercased() != word.lowercased()
+            // Includes the word itself in another case ("john" → John).
+            for g in guesses(for: word) where !g.contains(" ") && g != word
                 && !pool.contains(where: { $0.lowercased() == g.lowercased() }) {
                 pool.append(matchCase(g, like: word, isContraction: false))
                 if pool.count == 2 { break }

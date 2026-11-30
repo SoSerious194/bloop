@@ -63,7 +63,10 @@ struct EmojiPanelView: View {
             LazyVGrid(columns: columns, spacing: 0) {
                 ForEach(sections) { section in
                     Section {
-                        ForEach(section.items, id: \.emoji) { item in cell(item) }
+                        // Ids must be unique across the whole grid: an emoji in "Most used" is
+                        // also in its own category, and with the same id twice the grid left
+                        // the second one blank.
+                        ForEach(section.items, id: Self.itemID(in: section)) { item in cell(item) }
                     } header: {
                         header(section)
                     }
@@ -84,6 +87,10 @@ struct EmojiPanelView: View {
             if let id, id != visibleSection { visibleSection = id }
         }
         .onAppear { visibleSection = sections.first?.id }
+    }
+
+    private static func itemID(in section: EmojiCategory) -> KeyPath<EmojiItem, String> {
+        section.id == EmojiStore.recentsID ? \.recentID : \.emoji
     }
 
     private func header(_ section: EmojiCategory) -> some View {

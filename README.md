@@ -50,7 +50,7 @@ Bloop isn't on the App Store. You build it from this repo with Xcode and a free 
 <details open>
 <summary><b>Typing</b></summary>
 
-- **Glide typing.** The decoder matches your finger's path against each candidate word's ideal path, trusting where your finger lands and lifts more than the corners in between. It weighs each word by how common it is (a bundled 70k-word lexicon) and by the word before it, so "the" and "there" don't get mixed up. One backspace deletes a whole glided word.
+- **Glide typing.** The decoder matches your finger's path against each candidate word's ideal path, trusting where your finger lands and lifts more than the corners in between. It weighs each word by how common it is (a bundled 80k-word lexicon, names included) and by the word before it, so "the" and "there" don't get mixed up. One backspace deletes a whole glided word.
 - **Suggestions and next-word predictions** that learn from what you type, on this device only.
 - **Three suggestion engines** to choose from in settings, all on-device:
   - **Bloop** (default, recommended): everyday phrases built into Bloop, the lightest option
@@ -189,6 +189,7 @@ Everything works without keys. These unlock extras, and you paste them into the 
 - **Tools:**
   - `Tools/gen_emoji.py` rebuilds `Resources/emoji.txt` from Unicode's `emoji-test.txt`.
   - `Tools/gen_lexicon.swift` scores words from macOS's spell-checker suggestions, and `Tools/rescore_lexicon.py` blends in real Wikipedia word counts to make `Resources/lexicon.txt`.
+  - `Tools/gen_names.py` adds names (people, places, brands, months) to the lexicon: the words Wikipedia nearly always capitalises and the spell checker (`Tools/check_names.swift`) agrees are names; the steps are at the top of the file.
   - `Tools/gen_ngrams.py` builds the Wikipedia next-word model (`Resources/ngrams.txt`) from a Wikipedia dump; the steps are at the top of the file.
   - `Tools/PredictBench` scores next-word accuracy for each suggestion engine:
     ```bash
@@ -216,4 +217,4 @@ Issues and pull requests are welcome. If you change how typing feels, run `Swipe
 
 Bloop is released under the [MIT License](LICENSE). Use it, change it and ship it however you like, as long as you **keep the copyright notice crediting Hozefa Khety**. A link back to this repo is appreciated.
 
-Two data files are different: `Resources/ngrams.txt` and the word scores in `Resources/lexicon.txt` are derived from [Simple English Wikipedia](https://simple.wikipedia.org) text, so they're under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Credit Wikipedia's contributors if you reuse them, and share changes to those files under the same license. The rest of the code stays MIT.
+Two data files are different: `Resources/ngrams.txt` and the names and word scores in `Resources/lexicon.txt` are derived from [Simple English Wikipedia](https://simple.wikipedia.org) text, so they're under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Credit Wikipedia's contributors if you reuse them, and share changes to those files under the same license. The rest of the code stays MIT.

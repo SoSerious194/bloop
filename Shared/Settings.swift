@@ -173,6 +173,7 @@ enum BloopSettings {
         static let declinedDownloads = "declinedTranslationDownloads"
         // Data
         static let learned = "learnedWords"
+        static let typed = "typedWords"
         static let bigrams = "learnedBigrams"
         static let recentEmoji = "recentEmoji"
         static let emojiUsage = "emojiUsage"
@@ -307,6 +308,11 @@ enum BloopSettings {
     static var learnedWords: [String: Int] {
         get { defaults.dictionary(forKey: Key.learned) as? [String: Int] ?? [:] }
         set { defaults.set(newValue, forKey: Key.learned) }
+    }
+    /// New words typed once so far, waiting for a second use before they're learned.
+    static var typedWords: [String: Int] {
+        get { defaults.dictionary(forKey: Key.typed) as? [String: Int] ?? [:] }
+        set { defaults.set(newValue, forKey: Key.typed) }
     }
     /// Keep a history of copied text (Gboard-style).
     static var clipboardHistory: Bool { get { bool(Key.clipboardHistory, true) } set { defaults.set(newValue, forKey: Key.clipboardHistory) } }

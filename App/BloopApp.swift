@@ -373,6 +373,7 @@ struct ContentView: View {
             LabeledContent("Learned words", value: "\(learnedCount)")
             Button("Forget learned words & predictions", role: .destructive) {
                 BloopSettings.learnedWords = [:]
+                BloopSettings.typedWords = [:]
                 BloopSettings.learnedBigrams = [:]
                 learnedCount = 0
             }

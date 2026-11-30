@@ -116,8 +116,15 @@ final class KeyboardView: UIView {
 
     required init?(coder: NSCoder) { fatalError() }
 
+    /// Space above the first row's slot and under the last row's keys.
+    private static let topPad: CGFloat = 4, bottomPad: CGFloat = 1
+
     /// The number row adds a slightly shorter fifth row; other pages spread over the same height.
-    var preferredHeight: CGFloat { rowHeight * (numberRow ? 4.75 : 4) + 6 }
+    /// Keys are inset by half the row gap, which is all the last row needs under it: the
+    /// keyboard ends `bottomPad` below the bottom keys instead of a full row slot later.
+    var preferredHeight: CGFloat {
+        rowHeight * (numberRow ? 4.75 : 4) + Self.topPad + Self.bottomPad - min(vGap, rowHeight * 0.2) / 2
+    }
 
     // MARK: Build & layout
 
@@ -171,11 +178,18 @@ final class KeyboardView: UIView {
         let splitUnit = splitting ? min(unitW, 58, (contentW - 80) / 10) : unitW
         let splitGap = splitting ? contentW - splitUnit * 10 : 0
         if splitting { letterKeyWidth = splitUnit - hGap }
-        let rowHeight = max(28, (bounds.height - 6) / CGFloat(max(rows.count, 1)))
+        // Rows share the height left after the padding, where the last row gives up the half
+        // gap under its keys (see preferredHeight): n rows minus half a gap, gap = 20% of a row
+        // up to `vGap`.
+        let n = CGFloat(max(rows.count, 1))
+        let available = bounds.height - Self.topPad - Self.bottomPad
+        var rowHeight = available / (n - 0.1)
+        if rowHeight * 0.2 > self.vGap { rowHeight = (available + self.vGap / 2) / n }
+        rowHeight = max(28, rowHeight)
         layoutRowHeight = rowHeight
         let vGap = min(self.vGap, rowHeight * 0.2)
         for (r, row) in rows.enumerated() {
-            let y = CGFloat(r) * rowHeight + 4
+            let y = CGFloat(r) * rowHeight + Self.topPad
             let total = row.reduce(0) { $0 + $1.spec.width }
             // The bottom row (space bar) stays whole; letter rows split down the middle.
             let isSplitRow = splitting && r < rows.count - 1
@@ -207,7 +221,7 @@ final class KeyboardView: UIView {
     }
 
     private func node(at p: CGPoint) -> Node? {
-        let r = min(max(Int((p.y - 4) / layoutRowHeight), 0), rows.count - 1)
+        let r = min(max(Int((p.y - Self.topPad) / layoutRowHeight), 0), rows.count - 1)
         guard rows.indices.contains(r) else { return nil }
         return rows[r].first { $0.hitFrame.contains(CGPoint(x: p.x, y: $0.hitFrame.midY)) }
             ?? rows[r].min { abs($0.frame.midX - p.x) < abs($1.frame.midX - p.x) }
