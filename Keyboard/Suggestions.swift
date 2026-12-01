@@ -62,17 +62,42 @@ final class SuggestionEngine {
     private let language = "en_US"
     /// Contractions people type without the apostrophe.
     private let contractions: [String: String] = [
-        "im": "I'm", "ive": "I've", "ill": "I'll", "id": "I'd", "i": "I",
+        "i": "I", "im": "I'm", "ive": "I've", "ill": "I'll", "id": "I'd",
+        "youre": "you're", "youve": "you've", "youll": "you'll", "youd": "you'd",
+        "hes": "he's", "hell": "he'll", "hed": "he'd", "shes": "she's", "shell": "she'll", "shed": "she'd",
+        "its": "it's", "itll": "it'll", "itd": "it'd",
+        "were": "we're", "weve": "we've", "well": "we'll", "wed": "we'd",
+        "theyre": "they're", "theyve": "they've", "theyll": "they'll", "theyd": "they'd",
+        "thats": "that's", "thatll": "that'll", "thatd": "that'd", "theres": "there's", "therell": "there'll",
+        "heres": "here's", "whats": "what's", "whatll": "what'll", "wheres": "where's", "hows": "how's",
+        "whos": "who's", "wholl": "who'll", "whod": "who'd", "whove": "who've",
         "dont": "don't", "cant": "can't", "wont": "won't", "didnt": "didn't", "doesnt": "doesn't",
-        "isnt": "isn't", "wasnt": "wasn't", "arent": "aren't", "werent": "weren't", "couldnt": "couldn't",
-        "shouldnt": "shouldn't", "wouldnt": "wouldn't", "thats": "that's", "whats": "what's",
-        "theres": "there's", "lets": "let's", "youre": "you're", "theyre": "they're", "hes": "he's",
-        "shes": "she's", "itll": "it'll", "youll": "you'll", "weve": "we've", "youve": "you've",
-        "havent": "haven't", "hasnt": "hasn't", "hadnt": "hadn't", "theyve": "they've", "wouldve": "would've",
-        "couldve": "could've", "shouldve": "should've", "yall": "y'all", "aint": "ain't",
+        "isnt": "isn't", "wasnt": "wasn't", "arent": "aren't", "werent": "weren't", "aint": "ain't",
+        "couldnt": "couldn't", "shouldnt": "shouldn't", "wouldnt": "wouldn't", "mustnt": "mustn't",
+        "neednt": "needn't", "mightnt": "mightn't", "shant": "shan't",
+        "havent": "haven't", "hasnt": "hasn't", "hadnt": "hadn't",
+        "wouldve": "would've", "couldve": "could've", "shouldve": "should've", "mustve": "must've",
+        "mightve": "might've", "lets": "let's", "yall": "y'all", "oclock": "o'clock", "maam": "ma'am",
+        "cmon": "c'mon",
     ]
-    /// Words that "ill", "id", "lets", "hes", "shes", "wont", "well", "were" collide with; only correct when unambiguous.
-    private let ambiguous: Set<String> = ["ill", "id", "lets", "hes", "shes", "wont", "its"]
+    /// Spellings that are words in their own right ("well", "its"): the contraction is offered
+    /// in the bar, but space leaves the word alone.
+    private let ambiguous: Set<String> = ["ill", "id", "its", "lets", "well", "were", "wed", "hell", "shell", "shed"]
+
+    /// The contraction `word` spells without its apostrophe ("wont" → "won't", "well" → "we'll").
+    private func contraction(for word: String) -> String? {
+        contractions[word.lowercased()].map { matchCase($0, like: word, isContraction: true) }
+    }
+
+    /// A contraction that `word` can only be: "wont", or one stopped a letter short ("wouldn").
+    private func sureContraction(for word: String) -> String? {
+        let lower = word.lowercased()
+        if !ambiguous.contains(lower), let c = contraction(for: word) { return c }
+        if let c = contractions[lower + "t"], c.hasSuffix("n't"), !isKnown(word) {
+            return matchCase(c, like: word, isContraction: true)
+        }
+        return nil
+    }
 
     /// Spell-checker answers for recent words: each keystroke asks about the same word several
     /// times, and space asks again.
@@ -239,9 +264,7 @@ final class SuggestionEngine {
     private func workOutCorrection(for word: String) -> String? {
         guard !word.isEmpty, word.count <= 30 else { return nil }
         let lower = word.lowercased()
-        if let c = contractions[lower], !ambiguous.contains(lower) {
-            return matchCase(c, like: word, isContraction: true)
-        }
+        if let c = sureContraction(for: word) { return c }
         if let name = nameCorrection(for: word) { return name }
         guard word.count >= 2, !isKnown(word), word.allSatisfy({ $0.isLetter || $0 == "'" }) else { return nil }
         // Prefer the most common of the spell checker's top guesses.
@@ -263,7 +286,7 @@ final class SuggestionEngine {
 
         // Still typing a word: finish it (Gboard-style) — best completion in the middle.
         // A finished name comes first: "paris" is Paris, not the start of "parish".
-        if !known, nameCorrection(for: word) == nil, looksUnfinished(word) {
+        if !known, sureContraction(for: word) == nil, nameCorrection(for: word) == nil, looksUnfinished(word) {
             return [Suggestion(text: word, isLiteral: true), Suggestion(text: done[0], isPrimary: true)]
                 + (done.count > 1 ? [Suggestion(text: done[1])] : filler(for: word, besides: [word, done[0]]))
         }
@@ -275,6 +298,12 @@ final class SuggestionEngine {
         }
 
         var pool = done
+        // A word that is also a contraction without its apostrophe: offer that first
+        // ("well" → we'll, "its" → it's).
+        if let c = contraction(for: word), c != word {
+            pool.removeAll { $0.lowercased() == c.lowercased() }
+            pool.insert(c, at: 0)
+        }
         if pool.count < 2 {
             // Includes the word itself in another case ("john" → John).
             for g in guesses(for: word) where !g.contains(" ") && g != word
