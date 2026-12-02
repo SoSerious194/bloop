@@ -58,7 +58,7 @@ struct BloopSettingsSections: View {
             AccentPicker(allowsCustom: allowsCustomColor, onChange: onChange)
                 .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 10, trailing: 0))
             SettingToggle("Seamless background",
-                          subtitle: "Sit on iOS's keyboard panel. Off shows each theme's colour behind the keys, with iOS's strip above it",
+                          subtitle: "Sit on iOS's keyboard panel where it matches the theme (a dark theme in a light app keeps its own colour). Off shows each theme's colour behind the keys, with iOS's strip above it",
                           key: K.seamless, default: true, onChange: onChange)
             SettingToggle("Key borders", key: K.keyBorders, default: true, onChange: onChange)
             Picker("Key spacing", selection: $keySpacing) {

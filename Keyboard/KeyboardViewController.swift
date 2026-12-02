@@ -633,9 +633,18 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
 
     private func refreshAppearance() {
         let dark = proxy.keyboardAppearance == .dark || traitCollection.userInterfaceStyle == .dark
-        let seamless = BloopSettings.seamlessBackground
-        let theme = KeyboardTheme.resolve(BloopSettings.themeID, systemDark: dark,
+        var seamless = BloopSettings.seamlessBackground
+        var theme = KeyboardTheme.resolve(BloopSettings.themeID, systemDark: dark,
                                           accentHex: BloopSettings.accentHex, seamless: seamless)
+        // iOS's panel follows the host app, not our theme: in a light app (Amazon) it stays
+        // light, so a dark theme's white text and icons would sit on a light panel (and a light
+        // theme's dark ones on a dark panel). Seamless only where the two match; otherwise the
+        // theme paints its own background, as with Seamless off.
+        if seamless, theme.isDark != dark {
+            seamless = false
+            theme = KeyboardTheme.resolve(BloopSettings.themeID, systemDark: dark,
+                                          accentHex: BloopSettings.accentHex, seamless: false)
+        }
         if keyboard.theme.id != theme.id || model.theme.id != theme.id {
             keyboard.theme = theme
             model.theme = theme
