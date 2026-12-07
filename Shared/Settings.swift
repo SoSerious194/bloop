@@ -175,6 +175,7 @@ enum BloopSettings {
         static let learned = "learnedWords"
         static let typed = "typedWords"
         static let bigrams = "learnedBigrams"
+        static let wordUsage = "wordUsage"
         static let recentEmoji = "recentEmoji"
         static let emojiUsage = "emojiUsage"
         static let clipboard = "clipboardHistoryItems"
@@ -342,6 +343,11 @@ enum BloopSettings {
     static var emojiSkinTone: Int {
         get { defaults.integer(forKey: Key.skinTone) }
         set { defaults.set(newValue, forKey: Key.skinTone) }
+    }
+    /// How often you've typed each word (lower case), so the ones you use lead the suggestions.
+    static var wordUsage: [String: Int] {
+        get { defaults.dictionary(forKey: Key.wordUsage) as? [String: Int] ?? [:] }
+        set { defaults.set(newValue, forKey: Key.wordUsage) }
     }
     /// "previous word" → ("next word" → count), learned from what you type.
     static var learnedBigrams: [String: [String: Int]] {

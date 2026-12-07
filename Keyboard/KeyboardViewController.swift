@@ -114,6 +114,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        NextWordPredictor.shared.reloadIfCleared()
         applySettings()
         model.hasFullAccess = hasFullAccess
         checkClipboardFreshness()
@@ -371,10 +372,20 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
                          for: NextWordPredictor.words(in: contextBefore).last ?? "")
     }
 
-    /// Teaches the next-word predictor the word just finished (host field only).
+    /// Teaches the keyboard the word just finished: that you use it, and what it followed
+    /// (host field only). Completions rely on this too, so it doesn't depend on next-word
+    /// suggestions being shown; "Learn new words" is the switch.
     private func learnLastWord() {
-        guard !isComposing, BloopSettings.nextWordSuggestions else { return }
+        guard !isComposing, fieldHoldsProse else { return }
         NextWordPredictor.shared.learn(context: contextBefore)
+    }
+
+    /// False for web addresses, emails and numbers: what's typed there isn't how you write.
+    private var fieldHoldsProse: Bool {
+        switch proxy.keyboardType ?? .default {
+        case .URL, .emailAddress, .numbersAndPunctuation, .decimalPad, .numberPad, .phonePad, .namePhonePad: false
+        default: true
+        }
     }
 
     private func typeSpace() {
@@ -399,14 +410,14 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
             insert(" ")
         } else {
             commitWord(trailing: " ")
-            learnLastWord()
         }
         pendingAutoSpace = false
         lastSwipe = nil
         refreshAfterEdit()
     }
 
-    /// Ends the current word with `trailing`, autocorrecting it if needed.
+    /// Ends the current word with `trailing`, autocorrecting it if needed, and learns from it
+    /// whatever ended it (space, punctuation or return).
     private func commitWord(trailing: String) {
         let word = currentWord()
         if BloopSettings.autocorrect, !word.isEmpty, let fix = suggester.autocorrection(for: word), fix != word {
@@ -418,18 +429,16 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
             insert(trailing)
             lastCorrection = nil
         }
+        // An apostrophe may be the middle of the word ("don" + "'"): wait for its real end.
+        if !word.isEmpty, trailing != "'" { learnLastWord() }
     }
 
     /// Gboard-style learning: a word typed and left as it is, that neither the dictionary nor
     /// the spell checker knows and autocorrect has no fix for, is learned once typed twice.
     /// (Picking the quoted word in the bar or undoing a correction still learns it at once.)
     private func noteTypedWord(_ word: String) {
-        guard BloopSettings.learnNewWords, word.count >= 2,
+        guard BloopSettings.learnNewWords, word.count >= 2, fieldHoldsProse,
               word.allSatisfy({ $0.isASCII && ($0.isLetter || $0 == "'") }) else { return }
-        switch proxy.keyboardType ?? .default {
-        case .URL, .emailAddress, .numbersAndPunctuation, .decimalPad, .numberPad, .phonePad, .namePhonePad: return
-        default: break
-        }
         // A capital at the start of a sentence came from auto-capitalisation: it doesn't say
         // how the word is normally written, so wait for a use that does.
         let before = contextBefore.dropLast(word.count).trimmingCharacters(in: .whitespaces)
@@ -566,7 +575,8 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
             if !word.isEmpty {
                 AIPredictor.shared.cancel()
                 // Worked out in the background so the next tap isn't held up.
-                suggester.suggestions(for: word) { [weak self] list in
+                let before = String(contextBefore.dropLast(word.count))
+                suggester.suggestions(for: word, after: before) { [weak self] list in
                     guard let self, self.lastSwipe == nil, self.currentWord() == word else { return }
                     self.model.suggestions = self.withEmoji(list, for: word)
                 }

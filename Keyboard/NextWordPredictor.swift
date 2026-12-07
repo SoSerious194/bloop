@@ -1,16 +1,22 @@
 import Foundation
 
-/// Next-word suggestions shown after you finish a word.
+/// Next-word suggestions shown after you finish a word, and what the keyboard has learned
+/// about how you write.
 ///
 /// Combines a small built-in table of common English word pairs, the Wikipedia word model
-/// (unless the Bloop engine is chosen) and pairs learned from what you type (stored on-device
-/// in the App Group). Learned pairs win as soon as you've used them.
+/// (unless the Bloop engine is chosen) and what you type yourself (stored on-device in the
+/// App Group): which word you put after which, and how often you use each word. The more a
+/// pair is used, the more it counts. The same knowledge reorders the completions offered
+/// while a word is being typed (`completionBoosts`).
 @MainActor
 final class NextWordPredictor {
     static let shared = NextWordPredictor()
 
     private var learned: [String: [String: Int]] = BloopSettings.learnedBigrams
+    /// How often each word has been typed (lower case), whatever came before it.
+    private var uses: [String: Int] = BloopSettings.wordUsage
     private var pendingWrites = 0
+    private var flushScheduled = false
 
     /// "<s>" is the start of a sentence.
     private static let seed: [String: [String]] = [
@@ -129,6 +135,14 @@ final class NextWordPredictor {
     /// Suggestions for the word after `context` (text before the cursor).
     func predictions(after context: String, limit: Int = 3,
                      engine: SuggestionSource = BloopSettings.suggestionEngine) -> [String] {
+        // Ties broken alphabetically so the strip doesn't shuffle between identical contexts.
+        scores(after: context, engine: engine)
+            .sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }
+            .prefix(limit).map(\.key)
+    }
+
+    /// How likely each word is to come next after `context`, from every source (higher = likelier).
+    private func scores(after context: String, engine: SuggestionSource) -> [String: Double] {
         let words = Self.words(in: context)
         let wiki = engine != .bloop ? NGramModel.shared : nil
         let w = Self.weights
@@ -139,11 +153,19 @@ final class NextWordPredictor {
         func add(_ list: [String], weight: Double) {
             for (i, w) in list.enumerated() { scores[w, default: 0] += weight / Double(i + 1) }
         }
+        // Your own pairs count by how often this word follows, out of every time you've typed
+        // something after the same word: "thank → you" nine times in ten outweighs any table,
+        // while one of thirty different words typed once after "the" barely registers.
+        func addLearned(_ following: [String: Int]?) {
+            guard let following else { return }
+            let total = Double(following.values.reduce(0, +))
+            for (w, n) in following { scores[w, default: 0] += Self.learnedWeight * Double(n) / (total + 1) }
+        }
 
         if atSentenceStart {
             add(Self.seed["<s>"] ?? [], weight: seedWeight)
             if let wiki { add(wiki.next(after: "<s>"), weight: w.wikiWord) }
-            if let l = learned["<s>"] { add(ranked(l), weight: 3) }
+            addLearned(learned["<s>"])
         } else if let last = words.last {
             let pairKey = words.count >= 2 ? words.suffix(2).joined(separator: " ") : nil
             if let pairKey, let pair = Self.seed[pairKey] {
@@ -157,24 +179,49 @@ final class NextWordPredictor {
                 if let pairKey { add(wiki.next(after: pairKey), weight: w.wikiPair) }
                 add(wiki.next(after: last), weight: w.wikiWord)
             }
-            if let l = learned[last] { add(ranked(l), weight: 3) }
+            addLearned(learned[last])
         }
-        // Ties broken alphabetically so the strip doesn't shuffle between identical contexts.
-        return scores.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }
-            .prefix(limit).map(\.key)
+        return scores
     }
 
-    /// How much each source counts when blending (learned pairs always count 3). Tuned with
+    /// What your own typing says about the word being typed: for each word (lower case) that
+    /// starts with `prefix` and either fits the text before it or is one you use, how far to
+    /// move it up the completions. A dictionary's first completion counts 1, its second 1/2.
+    func completionBoosts(prefix: String, after context: String) -> [String: Double] {
+        let p = prefix.lowercased().utf8
+        var out: [String: Double] = [:]
+        // Words expected after the text so far ("I am g" → going). Wikipedia pairs help here
+        // whichever engine is picked, as they do for glide typing.
+        for (word, score) in scores(after: context, engine: .wikipedia) {
+            let k = word.lowercased()
+            guard k.utf8.count > p.count, k.utf8.starts(with: p) else { continue }
+            out[k, default: 0] += Self.contextBonus + score
+        }
+        // Words you type a lot: twice lifts a word past the dictionary's second choice, four
+        // times past its first.
+        for (k, n) in uses where k.utf8.count > p.count && k.utf8.starts(with: p) {
+            out[k, default: 0] += min(0.5 * log2(Double(n) + 1), 2.5)
+        }
+        return out
+    }
+
+    /// What a pair you always type counts in the blend (see `addLearned`), and what a word
+    /// counts for fitting the context at all when completing.
+    private static let learnedWeight = 5.0
+    private static let contextBonus = 0.5
+
+    /// How much each built-in source counts when blending. Tuned with
     /// Tools/PredictBench --sweep: the built-in chat phrases lead when they have an answer
     /// (36.8% top-3 on everyday messages vs 35.5% for Bloop alone), Wikipedia fills in the rest
     /// (35.0% on held-out Wikipedia text vs 7.9%).
     static var weights = (seed: 1.6, wikiPair: 1.0, wikiWord: 0.5)
 
-    /// Records the word just committed after its previous word.
+    /// Records the word just committed: that it was used, and what it followed.
     func learn(context: String) {
         guard BloopSettings.learnNewWords else { return }
         let words = Self.words(in: context)
         guard let word = words.last, word.count < 30 else { return }
+        uses[word.lowercased(), default: 0] += 1
         let normalized = context.replacingOccurrences(of: "’", with: "'")
         let before = normalized.range(of: word, options: [.backwards, .caseInsensitive])
             .map { String(normalized[..<$0.lowerBound]) } ?? ""
@@ -183,22 +230,40 @@ final class NextWordPredictor {
         let next = prev == "<s>" ? word : (word == "I" || word.hasPrefix("I'") ? word : word.lowercased())
         learned[prev, default: [:]][next, default: 0] += 1
         pendingWrites += 1
-        if pendingWrites >= 8 { flush() }
+        // Saving rewrites the whole store (a few ms once it's large): do it now and then, and
+        // after this key press has been handled rather than inside it.
+        if pendingWrites >= 16, !flushScheduled {
+            flushScheduled = true
+            DispatchQueue.main.async { self.flush() }
+        }
     }
 
     func flush() {
+        flushScheduled = false
         guard pendingWrites > 0 else { return }
         if learned.count > 3000 {   // keep the store small
             learned = learned.filter { $0.value.values.reduce(0, +) > 1 }
         }
+        if uses.count > 4000 {
+            uses = uses.filter { $0.value > 1 }
+            // Still full of words used more than once: age everything, so old habits fade.
+            if uses.count > 3000 { uses = uses.mapValues { $0 / 2 }.filter { $0.value > 0 } }
+        }
         BloopSettings.learnedBigrams = learned
+        BloopSettings.wordUsage = uses
         pendingWrites = 0
     }
 
-    func reset() { learned = [:]; pendingWrites = 0 }
+    func reset() { learned = [:]; uses = [:]; pendingWrites = 0 }
 
-    private func ranked(_ d: [String: Int]) -> [String] {
-        d.sorted { $0.value > $1.value }.map(\.key)
+    /// Picks up "Forget learned words" from the app (a separate process) when the keyboard
+    /// opens again, instead of writing the forgotten words back.
+    func reloadIfCleared() {
+        let d = BloopSettings.defaults
+        guard pendingWrites == 0, !(learned.isEmpty && uses.isEmpty),
+              (d.dictionary(forKey: BloopSettings.Key.bigrams) ?? [:]).isEmpty,
+              (d.dictionary(forKey: BloopSettings.Key.wordUsage) ?? [:]).isEmpty else { return }
+        reset()
     }
 
     static func words(in s: String) -> [String] {

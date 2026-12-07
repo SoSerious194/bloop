@@ -375,10 +375,11 @@ struct ContentView: View {
                 BloopSettings.learnedWords = [:]
                 BloopSettings.typedWords = [:]
                 BloopSettings.learnedBigrams = [:]
+                BloopSettings.wordUsage = [:]
                 learnedCount = 0
             }
         } footer: {
-            Text("Words you keep after undoing an autocorrect become swipeable, and the words you type next teach next-word suggestions. Stored only on this iPhone. The keyboard picks up a reset the next time it opens.")
+            Text("Words you keep after undoing an autocorrect become swipeable. The words you use most, and what you type after what, move up in suggestions. Stored only on this iPhone. The keyboard picks up a reset the next time it opens.")
         }
     }
 

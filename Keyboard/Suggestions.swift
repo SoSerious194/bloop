@@ -3,7 +3,7 @@ import UIKit
 struct Suggestion: Identifiable, Hashable {
     var id: String { text + (isLiteral ? "\u{1}" : "") + (isEmoji ? "\u{2}" : "") }
     let text: String
-    /// The middle, bold slot (what space will commit).
+    /// The bold one: the word space will leave you with.
     var isPrimary = false
     /// The user's own typed word, shown in quotes when autocorrect would change it.
     var isLiteral = false
@@ -29,14 +29,14 @@ final class SuggestionWorker {
         DispatchQueue.main.async { _ = self.engine.suggestions(for: "th") }
     }
 
-    /// Works out suggestions for `word` after a short pause; `done` isn't called if another
-    /// request or `cancel()` comes first.
-    func suggestions(for word: String, done: @escaping ([Suggestion]) -> Void) {
+    /// Works out suggestions for `word` (typed after `context`) after a short pause; `done`
+    /// isn't called if another request or `cancel()` comes first.
+    func suggestions(for word: String, after context: String, done: @escaping ([Suggestion]) -> Void) {
         pending?.cancel()
         let item = DispatchWorkItem { [weak self] in
             guard let self else { return }
             self.pending = nil
-            done(self.engine.suggestions(for: word))
+            done(self.engine.suggestions(for: word, after: context))
         }
         pending = item
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.delay, execute: item)
@@ -190,8 +190,12 @@ final class SuggestionEngine {
         return word.count <= 3 && looksUnfinished(word) ? nil : proper
     }
 
+    /// How many dictionary completions are kept for the person's own habits to reorder.
+    private static let poolSize = 8
+
     /// Common words and names that start with `word`, most frequent first (the word itself
-    /// excluded), in the case they should be inserted in.
+    /// excluded), in the case they should be inserted in. The same for everyone: see
+    /// `completions(for:after:)` for the order the bar shows.
     private func rankedCompletions(for word: String) -> [Completion] {
         dropStaleAnswers()
         if let hit = completionMemo[word] { return hit }
@@ -229,19 +233,43 @@ final class SuggestionEngine {
                 let text = plainForm[k] ?? (typedLower ? k : c)
                 out.append(Completion(text: matchCase(text, like: word, isContraction: false), score: score))
             }
-            if out.count == 3 { break }
+            if out.count == Self.poolSize { break }
         }
         // They come first once three letters narrow it down; after two letters the most
         // common word still leads ("hu" → hurry, then your Huzefa).
         out.insert(contentsOf: own, at: word.count >= 3 ? 0 : min(1, out.count))
-        out = Array(out.prefix(3))
         if completionMemo.count > 300 { completionMemo.removeAll() }
         completionMemo[word] = out
         return out
     }
 
-    private func completions(for word: String, limit: Int = 3) -> [String] {
-        rankedCompletions(for: word).prefix(limit).map(\.text)
+    /// The completions the bar offers, best first: the dictionary's, reordered (and joined)
+    /// by what fits the text before the word and by the words this person actually uses.
+    /// "suggest" leads with "suggestion" for most people, with "suggestions" after "a few"
+    /// or for someone who mostly types the plural.
+    private func completions(for word: String, after context: String?, limit: Int = 3) -> [String] {
+        let pool = rankedCompletions(for: word)
+        guard let context else { return pool.prefix(limit).map(\.text) }
+        var found: [String: (text: String, score: Double, order: Int)] = [:]
+        for (i, c) in pool.enumerated() { found[c.text.lowercased()] = (c.text, 1 / Double(i + 1), i) }
+        let lower = word.lowercased()
+        for (k, boost) in NextWordPredictor.shared.completionBoosts(prefix: lower, after: context) {
+            if let hit = found[k] {
+                found[k] = (hit.text, hit.score + boost, hit.order)
+                continue
+            }
+            // Only real words: what was typed before includes typos that were left in.
+            guard let canonical = Lexicon.shared.canonical(k) else { continue }
+            // "we'll" and "well" share a dictionary entry: keep the spelling that was meant.
+            let text = canonical.lowercased() == k ? canonical : k
+            found[k] = (matchCase(text, like: word, isContraction: text.contains("'")), boost, pool.count)
+        }
+        return found.values
+            .sorted { a, b in
+                if a.score != b.score { return a.score > b.score }
+                return a.order != b.order ? a.order < b.order : a.text < b.text
+            }
+            .prefix(limit).map(\.text)
     }
 
     /// True when `word` is most likely the start of a longer common word ("hel" → hello/help).
@@ -278,15 +306,18 @@ final class SuggestionEngine {
         return matchCase(best.0, like: word, isContraction: false)
     }
 
-    /// Up to three suggestions for the word being typed, primary in the middle.
-    func suggestions(for word: String) -> [Suggestion] {
+    /// Up to three suggestions for the word being typed (after `context`, when known), laid
+    /// out like Gboard: the word as typed on the left, the best guess in the middle, the
+    /// runner-up on the right.
+    func suggestions(for word: String, after context: String? = nil) -> [Suggestion] {
         guard !word.isEmpty else { return [] }
         let known = isKnown(word)
-        let done = completions(for: word)
+        let done = completions(for: word, after: context)
 
         // Still typing a word: finish it (Gboard-style) — best completion in the middle.
         // A finished name comes first: "paris" is Paris, not the start of "parish".
-        if !known, sureContraction(for: word) == nil, nameCorrection(for: word) == nil, looksUnfinished(word) {
+        if !known, sureContraction(for: word) == nil, nameCorrection(for: word) == nil, looksUnfinished(word),
+           !done.isEmpty {
             return [Suggestion(text: word, isLiteral: true), Suggestion(text: done[0], isPrimary: true)]
                 + (done.count > 1 ? [Suggestion(text: done[1])] : filler(for: word, besides: [word, done[0]]))
         }
@@ -312,13 +343,9 @@ final class SuggestionEngine {
                 if pool.count == 2 { break }
             }
         }
-        let typed = Suggestion(text: word, isPrimary: true, isLiteral: !known)
-        let rest = pool.prefix(2).map { Suggestion(text: $0) }
-        switch rest.count {
-        case 0: return [typed]
-        case 1: return [typed, rest[0]]
-        default: return [rest[0], typed, rest[1]]
-        }
+        // A finished word stays where the unfinished one was, on the left: the bar doesn't
+        // reshuffle on the last letter. It's bold because space keeps it.
+        return [Suggestion(text: word, isPrimary: true, isLiteral: !known)] + pool.prefix(2).map { Suggestion(text: $0) }
     }
 
     private func matchCase(_ s: String, like typed: String, isContraction: Bool) -> String {
