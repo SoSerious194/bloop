@@ -97,6 +97,20 @@ final class AssistantModel {
     /// Extra space above the row's content, to even out the gap above the icons with the gap
     /// between them and the first row of keys (which starts ~9.5 pt below the bar).
     var barLift: CGFloat = 0
+    /// The row for the AI/search field and the tool headers (settings, clipboard, GIFs…).
+    /// Their pills and buttons are up to 38 pt tall, more than the toolbar's row, and in apps
+    /// where iOS adds no panel above the keyboard (Safari's address bar, plain text boxes)
+    /// the top of the row is the top of the keyboard: anything taller was cut off there. So
+    /// this row fits its content and keeps it clear of the edge.
+    static let headerHeight: CGFloat = 44
+    static let headerLift: CGFloat = 6
+    /// The AI field has one row under it, and only when there is text to act on: the quick
+    /// actions (Fix grammar, Rewrite…). They stay while you type a question, so nothing moves;
+    /// word suggestions aren't shown in AI mode.
+    var showsQuickActions: Bool { mode == .composing(.ask) && fieldHasText && !quickActions.isEmpty }
+    /// Height of the top row in the current mode, and how far down its content starts.
+    var rowHeight: CGFloat { mode == .typing ? barHeight : Self.headerHeight }
+    var rowLift: CGFloat { mode == .typing ? barLift : Self.headerLift }
     /// Space between the AI/search field and the row under it (quick actions, suggestions,
     /// languages, emoji, GIFs). The field is taller than its row, so without this the chips
     /// sat right against it.

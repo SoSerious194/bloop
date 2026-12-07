@@ -568,7 +568,10 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
             ? model.query.dropFirst(min(model.queryCursor, model.query.count)).first
             : proxy.documentContextAfterInput?.first
         let insideWord = charAfterCursor.map { $0.isLetter || $0 == "'" } ?? false
-        if lastSwipe == nil, insideWord {
+        if model.mode == .composing(.ask) {
+            // No suggestion strip in AI mode (space still autocorrects).
+            model.suggestions = []
+        } else if lastSwipe == nil, insideWord {
             model.suggestions = []
         } else if lastSwipe == nil {
             let word = currentWord()
@@ -711,15 +714,17 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     private func updateLayout() {
         let landscape = traitCollection.verticalSizeClass == .compact
         keyboard.rowHeight = (landscape ? 40 : 54) * BloopSettings.keyboardHeight.scale
-        // AI and web search keep a strip under the field: quick actions, then suggestions.
-        let chips: CGFloat = (model.mode == .composing(.ask) || model.mode == .composing(.search)) ? 38
+        // Under the field: quick actions for AI (when there's text to act on), suggestions
+        // for web search.
+        let chips: CGFloat = model.mode == .composing(.ask) ? (model.showsQuickActions ? 38 : 0)
+            : model.mode == .composing(.search) ? 38
             : (model.mode == .composing(.emoji) || model.mode == .composing(.language)) ? 46
             : model.mode == .composing(.gif) ? 96
             : isTranslating ? 38 + (model.translateError == nil ? 0 : 28) + (model.downloadOffer == nil ? 0 : 40) : 0
-        // Every composing mode has a row under the field, with a gap between the two.
+        // A row under the field gets a gap between the two.
         let under = chips > 0 ? chips + AssistantModel.fieldGap : 0
-        topBarHeight.constant = model.barHeight + under
-        heightConstraint.constant = model.barHeight + under + keyboard.preferredHeight
+        topBarHeight.constant = model.rowHeight + under
+        heightConstraint.constant = model.rowHeight + under + keyboard.preferredHeight
         panel.view.isHidden = !isPanel
         keyboard.isHidden = isPanel
         keyboard.setNeedsLayout()

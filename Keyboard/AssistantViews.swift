@@ -20,13 +20,16 @@ struct TopBarView: View {
                 case .gif: gifHeader
                 }
             }
-            .padding(.top, model.barLift)
-            .frame(height: model.barHeight)
-            if case .composing = model.mode {
+            .padding(.top, model.rowLift)
+            .frame(height: model.rowHeight)
+            if case .composing(let kind) = model.mode, kind != .ask || model.showsQuickActions {
                 Color.clear.frame(height: AssistantModel.fieldGap)
             }
-            if case .composing(let kind) = model.mode, kind == .ask || kind == .search {
-                composeAuxRow(kind).frame(height: 38)
+            if model.showsQuickActions {
+                chipsRow.frame(height: 38)
+            }
+            if model.mode == .composing(.search) {
+                searchSuggestionsRow.frame(height: 38)
             }
             if case .composing(.gif) = model.mode {
                 gifLiveRow.frame(height: 96)
@@ -614,12 +617,9 @@ struct TopBarView: View {
         return s.dropLast(trailing) + String(repeating: "\u{00A0}", count: trailing)
     }
 
-    /// Under the AI / search field: quick actions before you type a question (AI only),
-    /// then suggestions and autocorrect while you type.
-    @ViewBuilder private func composeAuxRow(_ kind: AssistantKind) -> some View {
-        if kind == .ask, model.query.isEmpty, model.fieldHasText, !model.quickActions.isEmpty {
-            chipsRow
-        } else if model.showSuggestionStrip, !model.suggestions.isEmpty {
+    /// Under the web-search field: suggestions and autocorrect while you type.
+    @ViewBuilder private var searchSuggestionsRow: some View {
+        if model.showSuggestionStrip, !model.suggestions.isEmpty {
             HStack(spacing: 0) {
                 ForEach(Array(model.suggestions.enumerated()), id: \.element.id) { i, s in
                     if i > 0 { divider }
